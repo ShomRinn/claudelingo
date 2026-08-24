@@ -120,7 +120,8 @@ async function completeViaSdk(params: CompleteParams): Promise<string> {
         model: params.model,
         systemPrompt: params.system,
         allowedTools: withDocs ? ["Read"] : [],
-        maxTurns: withDocs ? 100 : 1,
+        // даже без инструментов ответ может не влезть в один ход (авто-продолжение CLI)
+        maxTurns: withDocs ? 100 : 10,
         settingSources: [],
         // env замещает окружение сабпроцесса целиком — API-ключ не пробрасываем,
         // чтобы SDK не ушёл на pay-as-you-go молча

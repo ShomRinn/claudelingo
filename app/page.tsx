@@ -1,40 +1,241 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import PdfDrop, { type UploadedBook } from "@/components/PdfDrop";
+import Spinner from "@/components/Spinner";
+import ProgramPath, {
+  type BookView,
+  type ChapterView,
+} from "@/components/ProgramPath";
+
+type ProgramData = {
+  id: number;
+  title: string;
+  chapters: ChapterView[];
+  books: BookView[];
+};
+
+type Flow =
+  | { phase: "idle" }
+  | { phase: "uploading"; percent: number }
+  | { phase: "preparing" }
+  | { phase: "analyzing"; part: number; parts: number }
+  | {
+      phase: "error";
+      message: string;
+      resume?: { bookId: number; part: number; parts?: number };
+    };
+
+async function readError(res: Response): Promise<string> {
+  const body = await res.json().catch(() => null);
+  if (body?.error) return body.error;
+  if (res.status === 422) return "Модель не смогла разобрать эту часть книги даже со второй попытки.";
+  if (res.status === 502) return "Сервис модели сейчас недоступен. Попробуй чуть позже.";
+  return `Сервер ответил ${res.status}`;
+}
 
 export default function Home() {
-  const [error, setError] = useState<string | null>(null);
-  const [uploaded, setUploaded] = useState<UploadedBook | null>(null);
+  const [program, setProgram] = useState<ProgramData | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [flow, setFlow] = useState<Flow>({ phase: "idle" });
+  const [addingBook, setAddingBook] = useState(false);
+
+  const reload = useCallback(async () => {
+    const res = await fetch("/api/program").catch(() => null);
+    if (res?.ok) {
+      const body = await res.json();
+      setProgram(body.program);
+    }
+    setLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const analyzeFrom = useCallback(
+    async (bookId: number, startPart: number, knownParts?: number) => {
+      let parts = knownParts ?? 0;
+      for (let part = startPart; parts === 0 || part <= parts; part++) {
+        setFlow({ phase: "analyzing", part, parts: parts || part });
+        let res: Response;
+        try {
+          res = await fetch("/api/program/analyze", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ bookId, part }),
+          });
+        } catch {
+          setFlow({
+            phase: "error",
+            message: "Обрыв сети во время анализа.",
+            resume: { bookId, part, parts: parts || undefined },
+          });
+          return;
+        }
+        if (!res.ok) {
+          setFlow({
+            phase: "error",
+            message: await readError(res),
+            resume: { bookId, part, parts: parts || undefined },
+          });
+          return;
+        }
+        const body = await res.json();
+        parts = body.parts;
+        if (part >= parts) break;
+      }
+      setFlow({ phase: "idle" });
+      setAddingBook(false);
+      await reload();
+    },
+    [reload],
+  );
+
+  const startPipeline = useCallback(
+    async (book: UploadedBook) => {
+      setFlow({ phase: "preparing" });
+      let res: Response;
+      try {
+        res = await fetch("/api/program/prepare", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ bookId: book.bookId }),
+        });
+      } catch {
+        setFlow({ phase: "error", message: "Обрыв сети при подготовке файла." });
+        return;
+      }
+      if (!res.ok) {
+        setFlow({ phase: "error", message: await readError(res) });
+        return;
+      }
+      const { parts } = await res.json();
+      await analyzeFrom(book.bookId, 1, parts);
+    },
+    [analyzeFrom],
+  );
+
+  async function resetProgram() {
+    if (!program) return;
+    if (!confirm("Сбросить программу и загрузить другой PDF? Словарь останется.")) {
+      return;
+    }
+    const res = await fetch(`/api/program?id=${program.id}`, { method: "DELETE" });
+    if (res.ok) {
+      setProgram(null);
+      setFlow({ phase: "idle" });
+    }
+  }
+
+  const busy =
+    flow.phase === "uploading" ||
+    flow.phase === "preparing" ||
+    flow.phase === "analyzing";
+  const showDrop =
+    loaded && !busy && (!program || program.chapters.length === 0 || addingBook);
 
   return (
-    <main className="flex flex-1 items-center justify-center p-6">
-      <div className="w-full max-w-md">
-        <div className="rounded-2xl bg-surface p-10 shadow-sm">
-          <p className="text-sm font-medium tracking-wide text-accent uppercase">
-            Lietuvių treniruoklis
-          </p>
-          <h1 className="mt-2 font-heading text-3xl font-semibold">
-            Начнём с учебника
-          </h1>
-          <p className="mt-3 mb-6 text-foreground/70">
-            Загрузи PDF — я разберу его на темы и построю программу занятий.
-          </p>
-          <PdfDrop
-            onUploaded={(book) => {
-              setUploaded(book);
-              setError(null);
-            }}
-            onError={(message) => setError(message)}
-          />
-          {error && <p className="mt-4 text-sm text-danger">{error}</p>}
-          {uploaded && (
-            <p className="mt-4 text-sm text-success">
-              «{uploaded.fileName}» загружен (книга №{uploaded.bookId}). Анализ —
-              на следующем шаге.
+    <main className="flex flex-1 justify-center p-6">
+      <div className="w-full max-w-xl">
+        <header className="mb-8 flex items-end justify-between">
+          <div>
+            <p className="text-sm font-medium tracking-wide text-accent uppercase">
+              Lietuvių treniruoklis
             </p>
-          )}
-        </div>
+            <h1 className="mt-1 font-heading text-3xl font-semibold">
+              {program && program.chapters.length > 0 && !addingBook
+                ? "Твоя программа"
+                : "Начнём с учебника"}
+            </h1>
+          </div>
+        </header>
+
+        {!loaded && <Spinner text="Загружаю программу…" />}
+
+        {flow.phase === "preparing" && <Spinner text="Готовлю файл: считаю страницы и режу на части…" />}
+        {flow.phase === "analyzing" && (
+          <Spinner text={`Анализирую часть ${flow.part} из ${flow.parts}… Это небыстро — можно отойти за кофе.`} />
+        )}
+
+        {flow.phase === "error" && (
+          <div className="mb-6 rounded-2xl border border-danger/30 bg-danger/5 p-5">
+            <p className="text-sm text-danger">{flow.message}</p>
+            <div className="mt-3 flex gap-3">
+              {flow.resume && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void analyzeFrom(
+                      flow.resume!.bookId,
+                      flow.resume!.part,
+                      flow.resume!.parts,
+                    )
+                  }
+                  className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white"
+                >
+                  Продолжить с части {flow.resume.part}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setFlow({ phase: "idle" })}
+                className="rounded-lg px-4 py-2 text-sm text-foreground/60"
+              >
+                Закрыть
+              </button>
+            </div>
+          </div>
+        )}
+
+        {showDrop && (
+          <div className="rounded-2xl bg-surface p-8 shadow-sm">
+            <p className="mb-6 text-foreground/70">
+              {addingBook
+                ? "Вторая книга вольётся в ту же программу: пересечения тем объединятся."
+                : "Загрузи PDF — я разберу его на темы и построю программу занятий."}
+            </p>
+            <PdfDrop
+              onUploaded={(book) => void startPipeline(book)}
+              onError={(message) => setFlow({ phase: "error", message })}
+            />
+            {addingBook && (
+              <button
+                type="button"
+                onClick={() => setAddingBook(false)}
+                className="mt-4 text-sm text-foreground/60"
+              >
+                ← Назад к программе
+              </button>
+            )}
+          </div>
+        )}
+
+        {loaded && program && program.chapters.length > 0 && !addingBook && !busy && (
+          <>
+            <ProgramPath
+              chapters={program.chapters}
+              books={program.books}
+              onOpenChapter={(chapterId) => console.log("open chapter", chapterId)}
+            />
+            <div className="mt-10 flex items-center justify-between border-t border-foreground/10 pt-6">
+              <button
+                type="button"
+                onClick={() => setAddingBook(true)}
+                className="rounded-lg bg-surface px-4 py-2 text-sm font-medium shadow-sm"
+              >
+                + Добавить книгу
+              </button>
+              <button
+                type="button"
+                onClick={() => void resetProgram()}
+                className="text-sm text-danger/80 hover:text-danger"
+              >
+                Сбросить и загрузить другой PDF
+              </button>
+            </div>
+          </>
+        )}
       </div>
     </main>
   );
