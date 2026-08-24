@@ -56,3 +56,33 @@ export async function splitPdf(data: ArrayBuffer, pagesPerPart = 35): Promise<Sp
     return splitWithMupdf(data, pagesPerPart);
   }
 }
+
+export type ExtractedText = { text: string; pages: number; charsPerPage: number };
+
+/**
+ * Текстовый слой PDF (mupdf). У сканов без OCR вернёт charsPerPage≈0 —
+ * тогда анализ падает обратно на передачу PDF модели целиком.
+ */
+export async function extractText(data: ArrayBuffer): Promise<ExtractedText> {
+  const mupdf = await import("mupdf");
+  const doc = mupdf.PDFDocument.openDocument(
+    data,
+    "application/pdf",
+  ) as InstanceType<typeof mupdf.PDFDocument>;
+  const pages = doc.countPages();
+  const parts: string[] = [];
+  for (let i = 0; i < pages; i++) {
+    const page = doc.loadPage(i);
+    parts.push(page.toStructuredText().asText());
+  }
+  doc.destroy();
+  const text = parts
+    .map((t, i) => `--- страница ${i + 1} ---\n${t.trim()}`)
+    .join("\n\n");
+  const contentChars = parts.reduce((sum, t) => sum + t.trim().length, 0);
+  return {
+    text,
+    pages,
+    charsPerPage: pages > 0 ? Math.round(contentChars / pages) : 0,
+  };
+}
