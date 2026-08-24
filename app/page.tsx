@@ -50,6 +50,8 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    // setState здесь только после await внутри reload — каскадных рендеров нет
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void reload();
   }, [reload]);
 
