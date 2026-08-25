@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import PdfDrop, { type UploadedBook } from "@/components/PdfDrop";
 import Spinner from "@/components/Spinner";
 import ProgramPath, {
@@ -35,6 +36,7 @@ async function readError(res: Response): Promise<string> {
 }
 
 export default function Home() {
+  const router = useRouter();
   const [program, setProgram] = useState<ProgramData | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [flow, setFlow] = useState<Flow>({ phase: "idle" });
@@ -218,7 +220,7 @@ export default function Home() {
             <ProgramPath
               chapters={program.chapters}
               books={program.books}
-              onOpenChapter={(chapterId) => console.log("open chapter", chapterId)}
+              onOpenChapter={(chapterId) => router.push(`/lesson/${chapterId}`)}
             />
             <div className="mt-10 flex items-center justify-between border-t border-foreground/10 pt-6">
               <button

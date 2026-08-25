@@ -26,3 +26,53 @@ body {
   color: var(--foreground);
   font-family: var(--font-inter), system-ui, sans-serif;
 }
+
+/* Теория урока — markdown от модели (заголовки, таблицы, списки) */
+.lesson-theory h1,
+.lesson-theory h2,
+.lesson-theory h3 {
+  font-family: var(--font-bitter), serif;
+  font-weight: 600;
+  margin: 1.25em 0 0.5em;
+}
+.lesson-theory h1 { font-size: 1.25rem; }
+.lesson-theory h2 { font-size: 1.15rem; }
+.lesson-theory h3 { font-size: 1.05rem; }
+.lesson-theory > :first-child { margin-top: 0; }
+.lesson-theory p { margin: 0.6em 0; line-height: 1.6; }
+.lesson-theory ul,
+.lesson-theory ol {
+  margin: 0.6em 0;
+  padding-left: 1.4em;
+  list-style: disc;
+}
+.lesson-theory ol { list-style: decimal; }
+.lesson-theory li { margin: 0.25em 0; }
+.lesson-theory table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.8em 0;
+  font-size: 0.95rem;
+}
+.lesson-theory th,
+.lesson-theory td {
+  border: 1px solid color-mix(in srgb, var(--foreground) 15%, transparent);
+  padding: 0.4em 0.7em;
+  text-align: left;
+}
+.lesson-theory th {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  font-weight: 600;
+}
+.lesson-theory code {
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+  font-size: 0.9em;
+}
+.lesson-theory blockquote {
+  border-left: 3px solid var(--accent);
+  margin: 0.8em 0;
+  padding-left: 1em;
+  color: color-mix(in srgb, var(--foreground) 75%, transparent);
+}

@@ -97,11 +97,14 @@ export async function POST(req: NextRequest) {
     .select("content, validated")
     .eq("chapter_id", chapterId)
     .maybeSingle();
+  const chapterInfo = { id: chapter.id, title: chapter.title };
+
   if (cachedLesson) {
     return NextResponse.json({
       lesson: cachedLesson.content,
       validated: cachedLesson.validated,
       cached: true,
+      chapter: chapterInfo,
     });
   }
 
@@ -165,5 +168,5 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  return NextResponse.json({ lesson, validated, cached: false });
+  return NextResponse.json({ lesson, validated, cached: false, chapter: chapterInfo });
 }
