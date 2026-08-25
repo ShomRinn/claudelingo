@@ -5,6 +5,7 @@ import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import Spinner from "@/components/Spinner";
+import ChoiceExercise, { type ChoiceExerciseData } from "@/components/ChoiceExercise";
 import type { LessonContent } from "@/lib/lesson";
 
 type LessonResponse = {
@@ -22,6 +23,8 @@ type State =
 export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
   const { chapterId } = use(props.params);
   const [state, setState] = useState<State>({ phase: "loading" });
+  const [mode, setMode] = useState<"lesson" | "exercises">("lesson");
+  const [exerciseIndex, setExerciseIndex] = useState(0);
 
   const load = useCallback(async () => {
     setState({ phase: "loading" });
@@ -56,12 +59,41 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
     void load();
   }, [load]);
 
+  // пока в потоке только «выбор»; «сборка фразы» подключается в шаге 18
+  const exercises: ChoiceExerciseData[] =
+    state.phase === "ready"
+      ? state.data.lesson.exercises.filter((e) => e.type === "choice")
+      : [];
+
+  // счёт верных ответов появится на экране завершения (шаг 19)
+  function finishExercise() {
+    if (exerciseIndex + 1 >= exercises.length) {
+      setMode("lesson");
+      setExerciseIndex(0);
+    } else {
+      setExerciseIndex((i) => i + 1);
+    }
+  }
+
   return (
     <main className="flex flex-1 justify-center p-6">
       <div className="w-full max-w-xl">
-        <Link href="/" className="text-sm text-foreground/60 hover:text-foreground">
-          ← К программе
-        </Link>
+        {mode === "exercises" ? (
+          <button
+            type="button"
+            onClick={() => {
+              setMode("lesson");
+              setExerciseIndex(0);
+            }}
+            className="text-sm text-foreground/60 hover:text-foreground"
+          >
+            ← К уроку
+          </button>
+        ) : (
+          <Link href="/" className="text-sm text-foreground/60 hover:text-foreground">
+            ← К программе
+          </Link>
+        )}
 
         {state.phase === "loading" && (
           <div className="mt-6">
@@ -82,7 +114,30 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
           </div>
         )}
 
-        {state.phase === "ready" && (
+        {state.phase === "ready" && mode === "exercises" && (
+          <div className="mt-6">
+            <div className="flex items-center gap-3">
+              <div className="h-2 flex-1 overflow-hidden rounded-full bg-foreground/10">
+                <div
+                  className="h-full rounded-full bg-accent transition-all"
+                  style={{ width: `${(exerciseIndex / exercises.length) * 100}%` }}
+                />
+              </div>
+              <span className="text-sm text-foreground/60">
+                {exerciseIndex + 1} / {exercises.length}
+              </span>
+            </div>
+            <div className="mt-6 rounded-2xl bg-surface p-6 shadow-sm">
+              <ChoiceExercise
+                key={exerciseIndex}
+                exercise={exercises[exerciseIndex]}
+                onNext={finishExercise}
+              />
+            </div>
+          </div>
+        )}
+
+        {state.phase === "ready" && mode === "lesson" && (
           <>
             <header className="mt-4 mb-6">
               <p className="text-sm font-medium tracking-wide text-accent uppercase">
@@ -125,8 +180,9 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
 
             <button
               type="button"
-              onClick={() => console.log("exercises: step 17")}
-              className="mt-8 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+              onClick={() => setMode("exercises")}
+              disabled={exercises.length === 0}
+              className="mt-8 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white disabled:opacity-40"
             >
               К упражнениям
             </button>
