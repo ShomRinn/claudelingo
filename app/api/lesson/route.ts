@@ -137,5 +137,33 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: insertError.message }, { status: 500 });
   }
 
+  // Слова урока → словарь: upsert по lemma, конфликт — пропустить
+  // (существующая запись не перезаписывается); srs_level=0 и due_at=now —
+  // дефолты схемы. Статус главы → generated (пройденную не трогаем).
+  const rows = lesson.vocab.map((v) => ({
+    lemma: v.lt,
+    ru: v.ru,
+    example: v.example,
+    chapter_id: chapterId,
+  }));
+  const { error: wordsError } = await supabase
+    .from("words")
+    .upsert(rows, { onConflict: "lemma", ignoreDuplicates: true });
+  const { error: statusError } = wordsError
+    ? { error: null }
+    : await supabase
+        .from("chapters")
+        .update({ status: "generated" })
+        .eq("id", chapterId)
+        .neq("status", "done");
+  if (wordsError || statusError) {
+    // урок без слов оставлять нельзя — снимаем кэш, чтобы повтор был полным
+    await supabase.from("lessons").delete().eq("chapter_id", chapterId);
+    return NextResponse.json(
+      { error: (wordsError ?? statusError)!.message },
+      { status: 500 },
+    );
+  }
+
   return NextResponse.json({ lesson, validated, cached: false });
 }
