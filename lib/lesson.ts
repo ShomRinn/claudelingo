@@ -1,0 +1,94 @@
+import { z } from "zod";
+
+export const choiceExerciseSchema = z.object({
+  type: z.literal("choice"),
+  question: z.string().min(3),
+  options: z.array(z.string().min(1)).length(4),
+  /** индекс правильного варианта в options */
+  correct: z.number().int().min(0).max(3),
+});
+
+export const assembleExerciseSchema = z.object({
+  type: z.literal("assemble"),
+  /** русская фраза-задание */
+  ru: z.string().min(3),
+  /** основной литовский ответ */
+  lt: z.string().min(3),
+  /** допустимые альтернативные порядки слов */
+  alternatives: z.array(z.string().min(3)).default([]),
+});
+
+export const lessonContentSchema = z
+  .object({
+    /** объяснение грамматики по-русски (markdown) */
+    grammar: z.string().min(200),
+    vocab: z
+      .array(
+        z.object({
+          lt: z.string().min(1),
+          ru: z.string().min(1),
+          example: z.string().min(3),
+        }),
+      )
+      .min(6)
+      .max(8),
+    exercises: z
+      .array(z.discriminatedUnion("type", [choiceExerciseSchema, assembleExerciseSchema]))
+      .min(6),
+  })
+  .superRefine((lesson, ctx) => {
+    const choices = lesson.exercises.filter((e) => e.type === "choice").length;
+    const assembles = lesson.exercises.filter((e) => e.type === "assemble").length;
+    if (choices !== 4) {
+      ctx.addIssue({
+        code: "custom",
+        message: `Нужно ровно 4 упражнения type:"choice", получено ${choices}`,
+        path: ["exercises"],
+      });
+    }
+    if (assembles !== 2) {
+      ctx.addIssue({
+        code: "custom",
+        message: `Нужно ровно 2 упражнения type:"assemble", получено ${assembles}`,
+        path: ["exercises"],
+      });
+    }
+  });
+
+export type LessonContent = z.infer<typeof lessonContentSchema>;
+
+export type LessonChapter = {
+  title: string;
+  grammar: string[];
+  vocab_theme: string | null;
+};
+
+export function buildLessonSystemPrompt(): string {
+  return [
+    "Ты — преподаватель литовского языка для взрослого русскоговорящего ученика.",
+    "Составь урок по заданной теме и верни СТРОГО один JSON-объект без markdown-заборов:",
+    '{"grammar": "...", "vocab": [...], "exercises": [...]}',
+    "",
+    "Требования к полям:",
+    "- grammar: объяснение грамматики по-русски (markdown разрешён внутри строки). Объясняй с ОПОРОЙ на русский язык: контраст падежей и конструкций (например «kilmininkas отвечает на вопрос „кого/чего“, как русский родительный, но…»), а не объяснение с нуля. Все литовские примеры сразу с переводом.",
+    '- vocab: 6–8 слов по теме: {"lt": "слово", "ru": "перевод", "example": "литовский пример — русский перевод"}.',
+    '- exercises: РОВНО 4 упражнения {"type":"choice","question":"...","options":[4 варианта],"correct":индекс} и РОВНО 2 упражнения {"type":"assemble","ru":"русская фраза","lt":"литовский перевод","alternatives":["допустимые перестановки слов, если есть"]}.',
+    "",
+    "Правила контента:",
+    "- Все примеры и упражнения ОРИГИНАЛЬНЫЕ, бытовые, с контекстом Вильнюса (улицы, кафе, Нерис, троллейбусы, Сянаместис и т.п.). Ничего не цитируй из учебников.",
+    "- В choice-упражнениях дистракторы правдоподобные (частые ошибки русскоговорящих).",
+    "- В assemble фраза 3–7 слов, лексика — из vocab этого урока или базовая.",
+    "- Литовский — только грамматически корректный, с обязательной диакритикой.",
+  ].join("\n");
+}
+
+export function buildLessonUserPrompt(chapter: LessonChapter): string {
+  return [
+    `Тема урока: «${chapter.title}»`,
+    chapter.grammar.length > 0 ? `Грамматика: ${chapter.grammar.join("; ")}` : null,
+    chapter.vocab_theme ? `Лексическое поле: ${chapter.vocab_theme}` : null,
+    "Составь урок.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
