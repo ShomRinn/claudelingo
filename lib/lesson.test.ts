@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest";
-import { lessonContentSchema } from "./lesson";
+import { describe, expect, it, vi } from "vitest";
+import {
+  lessonContentSchema,
+  runLessonPipeline,
+  validatorResponseSchema,
+  type LessonContent,
+} from "./lesson";
 
 const validLesson = {
   grammar: "х".repeat(250),
@@ -22,6 +27,79 @@ const validLesson = {
     { type: "assemble" as const, ru: "Это мой дом", lt: "Tai mano namas", alternatives: [] },
   ],
 };
+
+describe("runLessonPipeline", () => {
+  const lessonA = { grammar: "A" } as unknown as LessonContent;
+  const lessonB = { grammar: "B" } as unknown as LessonContent;
+  const lessonC = { grammar: "C" } as unknown as LessonContent;
+
+  it("валидный с первого раза: одна генерация, одна проверка", async () => {
+    const generate = vi.fn().mockResolvedValue(lessonA);
+    const validate = vi.fn().mockResolvedValue({ ok: true, errors: [] });
+    const res = await runLessonPipeline({ generate, validate });
+    expect(res).toEqual({ lesson: lessonA, validated: true, regenerations: 0 });
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(generate).toHaveBeenCalledWith();
+    expect(validate).toHaveBeenCalledTimes(1);
+  });
+
+  it("ошибка → регенерация с перечнем → ок", async () => {
+    const generate = vi.fn().mockResolvedValueOnce(lessonA).mockResolvedValueOnce(lessonB);
+    const validate = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, errors: ["ne teisingai → neteisingai"] })
+      .mockResolvedValueOnce({ ok: true, errors: [] });
+    const res = await runLessonPipeline({ generate, validate });
+    expect(res).toEqual({ lesson: lessonB, validated: true, regenerations: 1 });
+    expect(generate).toHaveBeenNthCalledWith(2, ["ne teisingai → neteisingai"]);
+    expect(validate).toHaveBeenLastCalledWith(lessonB);
+  });
+
+  it("ошибки не ушли за 2 цикла: validated=false, 3 генерации, 3 проверки", async () => {
+    const generate = vi
+      .fn()
+      .mockResolvedValueOnce(lessonA)
+      .mockResolvedValueOnce(lessonB)
+      .mockResolvedValueOnce(lessonC);
+    const validate = vi.fn().mockResolvedValue({ ok: false, errors: ["klaida"] });
+    const res = await runLessonPipeline({ generate, validate });
+    expect(res).toEqual({ lesson: lessonC, validated: false, regenerations: 2 });
+    expect(generate).toHaveBeenCalledTimes(3);
+    expect(validate).toHaveBeenCalledTimes(3);
+  });
+
+  it("валидатор упал: урок отдаётся с validated=false, без регенераций", async () => {
+    const generate = vi.fn().mockResolvedValue(lessonA);
+    const validate = vi.fn().mockRejectedValue(new Error("haiku недоступен"));
+    const res = await runLessonPipeline({ generate, validate });
+    expect(res).toEqual({ lesson: lessonA, validated: false, regenerations: 0 });
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  it("ошибка генерации при регенерации пробрасывается наружу", async () => {
+    const generate = vi
+      .fn()
+      .mockResolvedValueOnce(lessonA)
+      .mockRejectedValueOnce(new Error("модель упала"));
+    const validate = vi.fn().mockResolvedValue({ ok: false, errors: ["klaida"] });
+    await expect(runLessonPipeline({ generate, validate })).rejects.toThrow("модель упала");
+  });
+});
+
+describe("validatorResponseSchema", () => {
+  it("принимает ok и ошибки, подставляет дефолт errors", () => {
+    expect(validatorResponseSchema.parse({ ok: true })).toEqual({ ok: true, errors: [] });
+    expect(validatorResponseSchema.parse({ ok: false, errors: ["x"] })).toEqual({
+      ok: false,
+      errors: ["x"],
+    });
+  });
+
+  it("отклоняет мусор", () => {
+    expect(() => validatorResponseSchema.parse({ ok: "да" })).toThrow();
+    expect(() => validatorResponseSchema.parse({ errors: [] })).toThrow();
+  });
+});
 
 describe("lessonContentSchema", () => {
   it("принимает валидный урок", () => {

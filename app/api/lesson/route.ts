@@ -6,11 +6,69 @@ import { extractJson } from "@/lib/analyze";
 import {
   buildLessonSystemPrompt,
   buildLessonUserPrompt,
+  buildValidatorSystemPrompt,
   lessonContentSchema,
+  runLessonPipeline,
+  validatorResponseSchema,
+  type LessonChapter,
   type LessonContent,
+  type ValidationResult,
 } from "@/lib/lesson";
 
 export const maxDuration = 300;
+
+/** Одна генерация урока: JSON-parse с одним retry (как в п.8). */
+async function generateLesson(
+  chapter: LessonChapter,
+  validationErrors?: string[],
+): Promise<LessonContent> {
+  const system = buildLessonSystemPrompt();
+  const base = validationErrors?.length
+    ? `${buildLessonUserPrompt(chapter)}\n\nПредыдущая версия урока содержала ошибки в литовском языке:\n- ${validationErrors.join("\n- ")}\nСоставь урок заново без этих ошибок.`
+    : buildLessonUserPrompt(chapter);
+
+  let lastError = "";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const prompt =
+      attempt === 0
+        ? base
+        : `${base}\n\nТвой прошлый ответ не прошёл проверку формата: ${lastError}\nИсправь и верни корректный JSON.`;
+    const raw = await complete({
+      model: MODELS.generator,
+      system,
+      messages: [{ role: "user", content: prompt }],
+      maxTokens: MAX_TOKENS.lesson,
+    });
+    try {
+      return lessonContentSchema.parse(extractJson(raw));
+    } catch (e) {
+      lastError = e instanceof Error ? e.message : String(e);
+    }
+  }
+  throw new InvalidLessonError(lastError);
+}
+
+class InvalidLessonError extends Error {}
+
+/** Проверка литовского Haiku-валидатором; один retry на невалидный JSON ответа. */
+async function validateLesson(lesson: LessonContent): Promise<ValidationResult> {
+  const system = buildValidatorSystemPrompt();
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const raw = await complete({
+      model: MODELS.validator,
+      system,
+      messages: [{ role: "user", content: JSON.stringify(lesson) }],
+      maxTokens: MAX_TOKENS.validate,
+    });
+    try {
+      return validatorResponseSchema.parse(extractJson(raw));
+    } catch (e) {
+      lastError = e;
+    }
+  }
+  throw lastError;
+}
 
 export async function POST(req: NextRequest) {
   let chapterId = 0;
@@ -34,58 +92,50 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `Глава ${chapterId} не найдена` }, { status: 404 });
   }
 
-  const { data: cached } = await supabase
+  const { data: cachedLesson } = await supabase
     .from("lessons")
-    .select("content")
+    .select("content, validated")
     .eq("chapter_id", chapterId)
     .maybeSingle();
-  if (cached) {
-    return NextResponse.json({ lesson: cached.content, cached: true });
+  if (cachedLesson) {
+    return NextResponse.json({
+      lesson: cachedLesson.content,
+      validated: cachedLesson.validated,
+      cached: true,
+    });
   }
 
-  const system = buildLessonSystemPrompt();
-  const userPrompt = buildLessonUserPrompt(chapter);
-
-  let lesson: LessonContent | null = null;
-  let lastError = "";
-  for (let attempt = 0; attempt < 2 && !lesson; attempt++) {
-    const prompt =
-      attempt === 0
-        ? userPrompt
-        : `${userPrompt}\n\nТвой прошлый ответ не прошёл проверку: ${lastError}\nИсправь и верни корректный JSON.`;
-    let raw: string;
-    try {
-      raw = await complete({
-        model: MODELS.generator,
-        system,
-        messages: [{ role: "user", content: prompt }],
-        maxTokens: MAX_TOKENS.lesson,
-      });
-    } catch (e) {
+  let lesson: LessonContent;
+  let validated: boolean;
+  try {
+    const result = await runLessonPipeline({
+      generate: (errors) => generateLesson(chapter, errors),
+      validate: validateLesson,
+    });
+    lesson = result.lesson;
+    validated = result.validated;
+    console.log(
+      `[lesson] глава ${chapterId}: validated=${validated}, регенераций=${result.regenerations}`,
+    );
+  } catch (e) {
+    if (e instanceof InvalidLessonError) {
       return NextResponse.json(
-        { error: `Модель недоступна: ${e instanceof Error ? e.message : e}` },
-        { status: 502 },
+        { error: `Модель не вернула валидный урок: ${e.message}` },
+        { status: 422 },
       );
     }
-    try {
-      lesson = lessonContentSchema.parse(extractJson(raw));
-    } catch (e) {
-      lastError = e instanceof Error ? e.message : String(e);
-    }
-  }
-  if (!lesson) {
     return NextResponse.json(
-      { error: `Модель не вернула валидный урок: ${lastError}` },
-      { status: 422 },
+      { error: `Модель недоступна: ${e instanceof Error ? e.message : e}` },
+      { status: 502 },
     );
   }
 
   const { error: insertError } = await supabase
     .from("lessons")
-    .insert({ chapter_id: chapterId, content: lesson });
+    .insert({ chapter_id: chapterId, content: lesson, validated });
   if (insertError) {
     return NextResponse.json({ error: insertError.message }, { status: 500 });
   }
 
-  return NextResponse.json({ lesson, cached: false });
+  return NextResponse.json({ lesson, validated, cached: false });
 }

@@ -63,6 +63,49 @@ export type LessonChapter = {
   vocab_theme: string | null;
 };
 
+export type ValidationResult = { ok: boolean; errors: string[] };
+
+export const validatorResponseSchema = z.object({
+  ok: z.boolean(),
+  errors: z.array(z.string()).default([]),
+});
+
+/**
+ * Цикл «генерация → проверка → регенерация с перечнем ошибок».
+ * Максимум maxRegenerations перегенераций; если ошибки не ушли или валидатор
+ * недоступен — урок отдаётся с validated=false (см. architecture.md).
+ */
+export async function runLessonPipeline(opts: {
+  generate: (validationErrors?: string[]) => Promise<LessonContent>;
+  validate: (lesson: LessonContent) => Promise<ValidationResult>;
+  maxRegenerations?: number;
+}): Promise<{ lesson: LessonContent; validated: boolean; regenerations: number }> {
+  const max = opts.maxRegenerations ?? 2;
+  let lesson = await opts.generate();
+  let regenerations = 0;
+  for (;;) {
+    let result: ValidationResult;
+    try {
+      result = await opts.validate(lesson);
+    } catch {
+      return { lesson, validated: false, regenerations };
+    }
+    if (result.ok) return { lesson, validated: true, regenerations };
+    if (regenerations >= max) return { lesson, validated: false, regenerations };
+    regenerations++;
+    lesson = await opts.generate(result.errors);
+  }
+}
+
+export function buildValidatorSystemPrompt(): string {
+  return [
+    "Ты — корректор литовского языка. Тебе дают JSON урока литовского для русскоговорящих.",
+    "Проверь ТОЛЬКО литовский текст (слова vocab, примеры, литовские фразы в упражнениях и теории): грамматика, орфография, диакритика (ą ę į ų ū č š ž ė).",
+    "Русский текст, методику и стилистику НЕ оценивай. Мелкие вкусовые замечания не считай ошибками.",
+    'Верни строго один JSON-объект без markdown: {"ok": true} — если литовский корректен, или {"ok": false, "errors": ["конкретная ошибка и как правильно", ...]} — если есть настоящие ошибки.',
+  ].join("\n");
+}
+
 export function buildLessonSystemPrompt(): string {
   return [
     "Ты — преподаватель литовского языка для взрослого русскоговорящего ученика.",
