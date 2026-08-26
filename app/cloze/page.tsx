@@ -5,6 +5,7 @@ import Link from "next/link";
 import Confetti from "@/components/Confetti";
 import Mascot from "@/components/Mascot";
 import Spinner from "@/components/Spinner";
+import WhyButton from "@/components/WhyButton";
 import { diffLetters, type TypedVerdict } from "@/lib/answer";
 import { checkClozeAnswer, type ClozeTask } from "@/lib/morph/cloze";
 
@@ -242,6 +243,13 @@ export default function ClozePage() {
                 <p className="mt-2 text-sm text-foreground/60">
                   {task.template.lt.replace("___", task.expected)}
                 </p>
+                {verdict === "wrong" && (
+                  <WhyButton
+                    lemma={task.lemma}
+                    form={task.expected}
+                    hint={`${task.template.lt} (${task.template.governor})`}
+                  />
+                )}
                 <button
                   type="button"
                   onClick={next}

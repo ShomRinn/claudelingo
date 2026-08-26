@@ -5,6 +5,7 @@ import Link from "next/link";
 import Confetti from "@/components/Confetti";
 import Mascot from "@/components/Mascot";
 import Spinner from "@/components/Spinner";
+import WhyButton from "@/components/WhyButton";
 import { diffLetters, type TypedVerdict } from "@/lib/answer";
 import { checkTransformAnswer, type TransformTask } from "@/lib/morph/transform";
 
@@ -240,6 +241,13 @@ export default function TransformPage() {
                 <p className="mt-2 text-sm text-foreground/60">
                   {task.given} → <span className="font-medium text-foreground">{task.expected}</span>
                 </p>
+                {verdict === "wrong" && (
+                  <WhyButton
+                    lemma={task.lemma}
+                    form={task.expected}
+                    hint={`${task.given} → ${task.toLabel}`}
+                  />
+                )}
                 <button
                   type="button"
                   onClick={next}

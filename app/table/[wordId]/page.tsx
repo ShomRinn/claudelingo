@@ -5,8 +5,10 @@ import Link from "next/link";
 import Confetti from "@/components/Confetti";
 import Mascot from "@/components/Mascot";
 import Spinner from "@/components/Spinner";
+import WhyButton from "@/components/WhyButton";
 import { checkEnding, type EndingVerdict } from "@/lib/morph/ending";
 import { pickPrefilled } from "@/lib/morph/table";
+import { cellLabel } from "@/lib/morph/transform";
 import {
   CASES,
   CASE_LABELS,
@@ -221,6 +223,19 @@ export default function TablePage({ params }: { params: Promise<{ wordId: string
                     ? "Вся таблица верна!"
                     : `Ошибок: ${wrongCount} — правильные формы под ячейками`}
                 </p>
+                {editableKeys
+                  .filter((k) => verdicts[k] === "wrong")
+                  .map((k) => (
+                    <div key={k} className="mt-1 text-sm text-foreground/70">
+                      <span className="font-mono font-medium">{morphology[k]}</span>{" "}
+                      <span className="text-foreground/50">({cellLabel(k)})</span>
+                      <WhyButton
+                        lemma={ready.word.lemma}
+                        form={morphology[k]}
+                        hint={cellLabel(k)}
+                      />
+                    </div>
+                  ))}
                 <button
                   type="button"
                   onClick={() => {

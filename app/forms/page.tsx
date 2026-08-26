@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import ChoiceExercise from "@/components/ChoiceExercise";
+import WhyButton from "@/components/WhyButton";
 import Confetti from "@/components/Confetti";
 import Mascot from "@/components/Mascot";
 import Spinner from "@/components/Spinner";
@@ -141,7 +142,18 @@ export default function FormsPage() {
             className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm"
           >
             <p className="mb-4 text-center text-sm text-foreground/50">Выбери форму</p>
-            <ChoiceExercise key={index} exercise={exercise} onNext={next} />
+            <ChoiceExercise
+              key={index}
+              exercise={exercise}
+              onNext={next}
+              explain={
+                <WhyButton
+                  lemma={exercise.lemma}
+                  form={exercise.options[exercise.correct]}
+                  hint={exercise.question}
+                />
+              }
+            />
           </div>
         )}
       </div>

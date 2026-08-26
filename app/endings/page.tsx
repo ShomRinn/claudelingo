@@ -5,6 +5,7 @@ import Link from "next/link";
 import Confetti from "@/components/Confetti";
 import Mascot from "@/components/Mascot";
 import Spinner from "@/components/Spinner";
+import WhyButton from "@/components/WhyButton";
 import { checkEnding, type EndingExercise, type EndingVerdict } from "@/lib/morph/ending";
 
 type State =
@@ -215,6 +216,13 @@ export default function EndingsPage() {
                     <span className="text-accent">{exercise.ending}</span>
                   </span>
                 </p>
+                {verdict === "wrong" && (
+                  <WhyButton
+                    lemma={exercise.lemma}
+                    form={exercise.stem + exercise.ending}
+                    hint={exercise.question}
+                  />
+                )}
                 <button
                   type="button"
                   onClick={next}

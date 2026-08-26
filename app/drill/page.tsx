@@ -5,6 +5,7 @@ import Link from "next/link";
 import Confetti from "@/components/Confetti";
 import Mascot from "@/components/Mascot";
 import Spinner from "@/components/Spinner";
+import WhyButton from "@/components/WhyButton";
 import { diffLetters, type TypedVerdict } from "@/lib/answer";
 import { checkDrillAnswer, type DrillSeries } from "@/lib/morph/drill";
 
@@ -245,6 +246,13 @@ export default function DrillPage() {
                 <p className="mt-2 text-sm text-foreground/60">
                   {series.template.lt.replace("___", item.expected)}
                 </p>
+                {verdict === "wrong" && (
+                  <WhyButton
+                    lemma={item.lemma}
+                    form={item.expected}
+                    hint={`${series.template.lt} · ${series.caseLabel}`}
+                  />
+                )}
                 <button
                   type="button"
                   onClick={next}

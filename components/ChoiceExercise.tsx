@@ -12,9 +12,11 @@ type Props = {
   exercise: ChoiceExerciseData;
   /** вызывается по кнопке «Дальше»; wasCorrect — верен ли был ответ */
   onNext: (wasCorrect: boolean) => void;
+  /** показывается после проверки при неверном ответе («Почему так?» и т.п.) */
+  explain?: React.ReactNode;
 };
 
-export default function ChoiceExercise({ exercise, onNext }: Props) {
+export default function ChoiceExercise({ exercise, onNext, explain }: Props) {
   const [selected, setSelected] = useState<number | null>(null);
   const [checked, setChecked] = useState(false);
 
@@ -53,6 +55,7 @@ export default function ChoiceExercise({ exercise, onNext }: Props) {
           </button>
         ))}
       </div>
+      {checked && selected !== exercise.correct && explain}
       {checked ? (
         <button
           type="button"
