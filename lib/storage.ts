@@ -36,14 +36,31 @@ export async function downloadObject(path: string): Promise<ArrayBuffer> {
   return res.arrayBuffer();
 }
 
-export async function uploadObject(path: string, data: Uint8Array, contentType = "application/pdf"): Promise<void> {
+export async function uploadObject(
+  path: string,
+  data: Uint8Array,
+  contentType = "application/pdf",
+  bucket = BUCKET,
+): Promise<void> {
   const { url, key } = env();
-  const res = await fetch(`${url}/storage/v1/object/${BUCKET}/${path}`, {
+  const res = await fetch(`${url}/storage/v1/object/${bucket}/${path}`, {
     method: "POST",
     headers: { apikey: key, "Content-Type": contentType, "x-upsert": "true" },
     body: data as unknown as BodyInit,
   });
   if (!res.ok) throw new Error(`Storage upload ${res.status} для ${path}: ${await res.text()}`);
+}
+
+/** Публичный URL объекта в публичном бакете. */
+export function publicUrl(bucket: string, path: string): string {
+  const { url } = env();
+  return `${url}/storage/v1/object/public/${bucket}/${path}`;
+}
+
+/** Существует ли объект в публичном бакете (HEAD по публичному URL). */
+export async function publicObjectExists(bucket: string, path: string): Promise<boolean> {
+  const res = await fetch(publicUrl(bucket, path), { method: "HEAD" }).catch(() => null);
+  return Boolean(res?.ok);
 }
 
 export async function listObjects(prefix: string): Promise<string[]> {
