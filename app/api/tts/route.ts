@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
+import { TTS_MODEL } from "@/lib/config";
 
 export const maxDuration = 60;
 
@@ -33,7 +34,7 @@ export async function GET(req: NextRequest) {
     {
       method: "POST",
       headers: { "xi-api-key": apiKey, "Content-Type": "application/json" },
-      body: JSON.stringify({ text, model_id: "eleven_multilingual_v2" }),
+      body: JSON.stringify({ text, model_id: TTS_MODEL }),
     },
   ).catch(() => null);
   if (!res || !res.ok) {

@@ -6,6 +6,9 @@ export const MODELS = {
   validator: "claude-haiku-4-5-20251001",
 } as const;
 
+/** Озвучка: v3 — единственная модель ElevenLabs с официальным литовским. */
+export const TTS_MODEL = "eleven_v3";
+
 export const MAX_TOKENS = {
   analyze: 8000,
   lesson: 6000,
