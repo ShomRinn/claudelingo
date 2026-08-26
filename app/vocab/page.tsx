@@ -4,6 +4,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Spinner from "@/components/Spinner";
 import type { SrsRating } from "@/lib/srs";
+import {
+  advanceSession,
+  createSession,
+  currentItem,
+  isDone,
+  remainingCount,
+  type Session,
+} from "@/lib/session";
 
 type VocabWord = {
   id: number;
@@ -22,7 +30,7 @@ type VocabStats = {
 type State =
   | { phase: "loading" }
   | { phase: "error"; message: string }
-  | { phase: "ready"; queue: VocabWord[]; stats: VocabStats };
+  | { phase: "ready"; session: Session<VocabWord>; stats: VocabStats };
 
 const RATING_BUTTONS: { rating: SrsRating; label: string; classes: string }[] = [
   { rating: "again", label: "Снова", classes: "border-danger text-danger" },
@@ -44,7 +52,7 @@ export default function VocabPage() {
       return;
     }
     const body = await res.json();
-    setState({ phase: "ready", queue: body.words, stats: body.stats });
+    setState({ phase: "ready", session: createSession(body.words), stats: body.stats });
   }, []);
 
   const started = useRef(false);
@@ -56,7 +64,8 @@ export default function VocabPage() {
 
   async function submitRating(rating: SrsRating) {
     if (state.phase !== "ready" || busy) return;
-    const word = state.queue[0];
+    const word = currentItem(state.session);
+    if (!word) return;
     setBusy(true);
     const res = await fetch("/api/review", {
       method: "POST",
@@ -68,16 +77,17 @@ export default function VocabPage() {
       setState({ phase: "error", message: "Не удалось сохранить ответ. Обнови страницу." });
       return;
     }
-    // fade: гасим карточку, меняем, проявляем следующую
+    // fade: гасим карточку, меняем, проявляем следующую;
+    // «Снова» возвращает карточку в очередь этой же сессии (lib/session)
     setFading(true);
     setTimeout(() => {
-      const rest = state.queue.slice(1);
-      if (rest.length === 0) {
+      const next = advanceSession(state.session, rating);
+      if (isDone(next)) {
         started.current = false;
         setState({ phase: "loading" });
         void load();
       } else {
-        setState({ ...state, queue: rest });
+        setState({ ...state, session: next });
       }
       setFlipped(false);
       setFading(false);
@@ -92,9 +102,9 @@ export default function VocabPage() {
           <Link href="/" className="text-sm text-foreground/60 hover:text-foreground">
             ← К программе
           </Link>
-          {state.phase === "ready" && state.queue.length > 0 && (
+          {state.phase === "ready" && !isDone(state.session) && (
             <span className="text-sm text-foreground/60">
-              на повторение: {state.queue.length}
+              на повторение: {remainingCount(state.session)}
             </span>
           )}
         </div>
@@ -111,7 +121,7 @@ export default function VocabPage() {
           </p>
         )}
 
-        {state.phase === "ready" && state.queue.length === 0 && (
+        {state.phase === "ready" && isDone(state.session) && (
           <div className="mt-10 rounded-2xl bg-surface p-10 text-center shadow-sm">
             <p className="font-heading text-3xl font-semibold text-success">
               Всё повторено!
@@ -139,7 +149,7 @@ export default function VocabPage() {
           </div>
         )}
 
-        {state.phase === "ready" && state.queue.length > 0 && (
+        {state.phase === "ready" && currentItem(state.session) && (
           <div
             className={`mt-6 transition-opacity duration-200 ${
               fading ? "opacity-0" : "opacity-100"
@@ -151,16 +161,16 @@ export default function VocabPage() {
               className="flex min-h-56 w-full flex-col items-center justify-center rounded-2xl bg-surface p-8 text-center shadow-sm"
             >
               <span className="font-heading text-4xl font-semibold">
-                {state.queue[0].lemma}
+                {currentItem(state.session)!.lemma}
               </span>
               {flipped ? (
                 <>
                   <span className="mt-4 text-xl text-foreground/80">
-                    {state.queue[0].ru}
+                    {currentItem(state.session)!.ru}
                   </span>
-                  {state.queue[0].example && (
+                  {currentItem(state.session)!.example && (
                     <span className="mt-2 text-sm text-foreground/60 italic">
-                      {state.queue[0].example}
+                      {currentItem(state.session)!.example}
                     </span>
                   )}
                 </>
