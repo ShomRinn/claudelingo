@@ -137,6 +137,31 @@ button:active:not(:disabled) {
   animation: page-enter 240ms ease-out;
 }
 
+/* 3D-переворот карточки словаря */
+.flip-scene {
+  perspective: 1200px;
+}
+.flip-inner {
+  display: grid;
+  transform-style: preserve-3d;
+  transition: transform 450ms cubic-bezier(0.4, 0.2, 0.2, 1);
+}
+.flip-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+.flip-face {
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+}
+.flip-back {
+  transform: rotateY(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .flip-inner {
+    transition: none;
+  }
+}
+
 /* Появление новой карточки: анимация вместо блокирующей паузы */
 @keyframes card-enter {
   from {

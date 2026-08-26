@@ -122,6 +122,8 @@ const RATING_BUTTONS: { rating: SrsRating; label: string; classes: string }[] = 
 export default function VocabPage() {
   const [state, setState] = useState<State>({ phase: "loading" });
   const [flipped, setFlipped] = useState(false);
+  /** карточка была перевёрнута хоть раз — оценки остаются видны */
+  const [revealed, setRevealed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<"flip" | "typed">("flip");
   const [answeredCount, setAnsweredCount] = useState(0);
@@ -237,6 +239,7 @@ export default function VocabPage() {
       setState({ ...state, session: next });
     }
     setFlipped(false);
+    setRevealed(false);
     setBusy(false);
     setAnsweredCount((n) => n + 1);
     setTypedInput("");
@@ -353,12 +356,7 @@ export default function VocabPage() {
               <button
                 key={value}
                 type="button"
-                onClick={() => {
-                  setMode(value);
-                  setFlipped(false);
-                  setTypedInput("");
-                  setTypedVerdict(null);
-                }}
+                onClick={() => setMode(value)}
                 className={`flex-1 rounded-full px-4 py-1.5 transition-colors ${
                   mode === value ? "bg-surface font-medium shadow-sm" : "text-foreground/60"
                 }`}
@@ -480,33 +478,39 @@ export default function VocabPage() {
               wordId={currentItem(state.session)!.id}
               className="absolute top-3 right-3 z-10"
             />
-            <button
-              type="button"
-              onClick={() => setFlipped(true)}
-              className="flex min-h-56 w-full flex-col items-center justify-center rounded-2xl bg-surface p-8 text-center shadow-sm"
-            >
-              <span className="font-heading text-4xl font-semibold">
-                {currentItem(state.session)!.lemma}
-              </span>
-              {flipped ? (
-                <>
-                  <span className="mt-4 text-xl text-foreground/80">
+            <div className="flip-scene">
+              <div
+                className={`flip-inner ${flipped ? "is-flipped" : ""}`}
+                onClick={() => {
+                  setFlipped((f) => !f);
+                  setRevealed(true);
+                }}
+              >
+                <div className="flip-face flex min-h-56 w-full cursor-pointer flex-col items-center justify-center rounded-2xl bg-surface p-8 text-center shadow-sm">
+                  <span className="font-heading text-4xl font-semibold">
+                    {currentItem(state.session)!.lemma}
+                  </span>
+                  <span className="mt-4 text-sm text-foreground/40">
+                    тапни, чтобы перевернуть
+                  </span>
+                </div>
+                <div className="flip-face flip-back flex min-h-56 w-full cursor-pointer flex-col items-center justify-center rounded-2xl bg-surface p-8 text-center shadow-sm">
+                  <span className="text-sm text-foreground/40">
+                    {currentItem(state.session)!.lemma}
+                  </span>
+                  <span className="mt-2 font-heading text-3xl font-semibold">
                     {currentItem(state.session)!.ru}
                   </span>
                   {currentItem(state.session)!.example && (
-                    <span className="mt-2 text-sm text-foreground/60 italic">
+                    <span className="mt-3 text-sm text-foreground/60 italic">
                       {currentItem(state.session)!.example}
                     </span>
                   )}
-                </>
-              ) : (
-                <span className="mt-4 text-sm text-foreground/40">
-                  тапни, чтобы увидеть перевод
-                </span>
-              )}
-            </button>
+                </div>
+              </div>
+            </div>
 
-            {flipped && (
+            {revealed && (
               <div className="mt-4 grid grid-cols-4 gap-2">
                 {RATING_BUTTONS.map(({ rating, label, classes }) => (
                   <button
