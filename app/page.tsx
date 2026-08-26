@@ -212,6 +212,7 @@ export default function Home() {
                 { href: "/forms", label: "Формы" },
                 { href: "/endings", label: "Окончания" },
                 { href: "/drill", label: "Дрилл" },
+                { href: "/transform", label: "Трансформации" },
               ].map(({ href, label }) => (
                 <Link
                   key={href}
