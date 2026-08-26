@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  exercisesOnlySchema,
   lessonContentSchema,
   runLessonPipeline,
   validatorResponseSchema,
@@ -98,6 +99,22 @@ describe("validatorResponseSchema", () => {
   it("отклоняет мусор", () => {
     expect(() => validatorResponseSchema.parse({ ok: "да" })).toThrow();
     expect(() => validatorResponseSchema.parse({ errors: [] })).toThrow();
+  });
+});
+
+describe("exercisesOnlySchema", () => {
+  it("принимает набор 4+2 и отклоняет неверные пропорции", () => {
+    const parsed = exercisesOnlySchema.parse({ exercises: validLesson.exercises });
+    expect(parsed.exercises).toHaveLength(6);
+
+    const fiveChoices = {
+      exercises: [
+        ...validLesson.exercises.filter((e) => e.type === "choice"),
+        validLesson.exercises[0],
+        validLesson.exercises[4],
+      ],
+    };
+    expect(() => exercisesOnlySchema.parse(fiveChoices)).toThrow(/4 упражнения/);
   });
 });
 

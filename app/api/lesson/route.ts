@@ -85,7 +85,7 @@ export async function POST(req: NextRequest) {
   const supabase = getSupabase();
   const { data: chapter } = await supabase
     .from("chapters")
-    .select("id, title, grammar, vocab_theme")
+    .select("id, title, grammar, vocab_theme, status")
     .eq("id", chapterId)
     .maybeSingle();
   if (!chapter) {
@@ -97,7 +97,11 @@ export async function POST(req: NextRequest) {
     .select("content, validated")
     .eq("chapter_id", chapterId)
     .maybeSingle();
-  const chapterInfo = { id: chapter.id, title: chapter.title };
+  const chapterInfo = {
+    id: chapter.id,
+    title: chapter.title,
+    status: chapter.status as "new" | "generated" | "done",
+  };
 
   if (cachedLesson) {
     return NextResponse.json({

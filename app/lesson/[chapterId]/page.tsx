@@ -14,7 +14,7 @@ type LessonResponse = {
   lesson: LessonContent;
   validated: boolean;
   cached: boolean;
-  chapter: { id: number; title: string };
+  chapter: { id: number; title: string; status: "new" | "generated" | "done" };
 };
 
 type State =
@@ -31,6 +31,8 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
   const [correctCount, setCorrectCount] = useState(0);
   const [marking, setMarking] = useState(false);
   const [markError, setMarkError] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState(false);
 
   const load = useCallback(async () => {
     setState({ phase: "loading" });
@@ -75,6 +77,30 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
     } else {
       setExerciseIndex((i) => i + 1);
     }
+  }
+
+  async function refreshExercises() {
+    if (state.phase !== "ready") return;
+    setRefreshing(true);
+    setRefreshError(false);
+    const res = await fetch("/api/lesson/refresh", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chapterId: Number(chapterId) }),
+    }).catch(() => null);
+    if (res?.ok) {
+      const body = await res.json();
+      setState({
+        phase: "ready",
+        data: { ...state.data, lesson: body.lesson, validated: body.validated },
+      });
+      setExerciseIndex(0);
+      setCorrectCount(0);
+      setMode("exercises");
+    } else {
+      setRefreshError(true);
+    }
+    setRefreshing(false);
   }
 
   async function markDone() {
@@ -250,6 +276,23 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
             >
               К упражнениям
             </button>
+            {state.data.chapter.status === "done" && (
+              <button
+                type="button"
+                disabled={refreshing}
+                onClick={() => void refreshExercises()}
+                className="mt-3 w-full rounded-xl border border-accent/40 bg-surface px-4 py-3 font-medium text-accent disabled:opacity-50"
+              >
+                {refreshing
+                  ? "Готовлю новые упражнения… это пара минут"
+                  : "Повторить с новыми упражнениями"}
+              </button>
+            )}
+            {refreshError && (
+              <p className="mt-2 text-sm text-danger">
+                Не удалось сгенерировать новый набор. Попробуй ещё раз.
+              </p>
+            )}
           </>
         )}
       </div>

@@ -18,6 +18,32 @@ export const assembleExerciseSchema = z.object({
   alternatives: z.array(z.string().min(3)).default([]),
 });
 
+const exercisesField = z
+  .array(z.discriminatedUnion("type", [choiceExerciseSchema, assembleExerciseSchema]))
+  .min(6);
+
+function refineExerciseCounts(
+  value: { exercises: z.infer<typeof exercisesField> },
+  ctx: z.RefinementCtx,
+) {
+  const choices = value.exercises.filter((e) => e.type === "choice").length;
+  const assembles = value.exercises.filter((e) => e.type === "assemble").length;
+  if (choices !== 4) {
+    ctx.addIssue({
+      code: "custom",
+      message: `Нужно ровно 4 упражнения type:"choice", получено ${choices}`,
+      path: ["exercises"],
+    });
+  }
+  if (assembles !== 2) {
+    ctx.addIssue({
+      code: "custom",
+      message: `Нужно ровно 2 упражнения type:"assemble", получено ${assembles}`,
+      path: ["exercises"],
+    });
+  }
+}
+
 export const lessonContentSchema = z
   .object({
     /** объяснение грамматики по-русски (markdown) */
@@ -32,28 +58,14 @@ export const lessonContentSchema = z
       )
       .min(6)
       .max(8),
-    exercises: z
-      .array(z.discriminatedUnion("type", [choiceExerciseSchema, assembleExerciseSchema]))
-      .min(6),
+    exercises: exercisesField,
   })
-  .superRefine((lesson, ctx) => {
-    const choices = lesson.exercises.filter((e) => e.type === "choice").length;
-    const assembles = lesson.exercises.filter((e) => e.type === "assemble").length;
-    if (choices !== 4) {
-      ctx.addIssue({
-        code: "custom",
-        message: `Нужно ровно 4 упражнения type:"choice", получено ${choices}`,
-        path: ["exercises"],
-      });
-    }
-    if (assembles !== 2) {
-      ctx.addIssue({
-        code: "custom",
-        message: `Нужно ровно 2 упражнения type:"assemble", получено ${assembles}`,
-        path: ["exercises"],
-      });
-    }
-  });
+  .superRefine(refineExerciseCounts);
+
+/** Ответ refresh-генерации: только новый набор упражнений. */
+export const exercisesOnlySchema = z
+  .object({ exercises: exercisesField })
+  .superRefine(refineExerciseCounts);
 
 export type LessonContent = z.infer<typeof lessonContentSchema>;
 
@@ -75,11 +87,11 @@ export const validatorResponseSchema = z.object({
  * Максимум maxRegenerations перегенераций; если ошибки не ушли или валидатор
  * недоступен — урок отдаётся с validated=false (см. architecture.md).
  */
-export async function runLessonPipeline(opts: {
-  generate: (validationErrors?: string[]) => Promise<LessonContent>;
-  validate: (lesson: LessonContent) => Promise<ValidationResult>;
+export async function runLessonPipeline<T>(opts: {
+  generate: (validationErrors?: string[]) => Promise<T>;
+  validate: (lesson: T) => Promise<ValidationResult>;
   maxRegenerations?: number;
-}): Promise<{ lesson: LessonContent; validated: boolean; regenerations: number }> {
+}): Promise<{ lesson: T; validated: boolean; regenerations: number }> {
   const max = opts.maxRegenerations ?? 2;
   let lesson = await opts.generate();
   let regenerations = 0;
@@ -104,6 +116,42 @@ export function buildValidatorSystemPrompt(): string {
     "Русский текст, методику и стилистику НЕ оценивай. Мелкие вкусовые замечания не считай ошибками.",
     'Верни строго один JSON-объект без markdown: {"ok": true} — если литовский корректен, или {"ok": false, "errors": ["конкретная ошибка и как правильно", ...]} — если есть настоящие ошибки.',
   ].join("\n");
+}
+
+export function buildRefreshSystemPrompt(): string {
+  return [
+    "Ты — преподаватель литовского языка для взрослого русскоговорящего ученика.",
+    "Глава уже пройдена; составь СВЕЖИЙ набор упражнений для повторения по той же теме и той же лексике.",
+    'Верни СТРОГО один JSON-объект без markdown: {"exercises": [...]}.',
+    'В списке РОВНО 4 упражнения {"type":"choice","question":"...","options":[4 варианта],"correct":индекс} и РОВНО 2 упражнения {"type":"assemble","ru":"русская фраза","lt":"литовский перевод","alternatives":["допустимые перестановки слов"]}.',
+    "",
+    "Правила:",
+    "- НЕ повторяй прежние упражнения: другие формулировки, другие примеры, другие фразы.",
+    "- Формулировки вопросов и заданий — по-русски (ученик — новичок).",
+    "- Опирайся на слова урока и тему; примеры бытовые, контекст Вильнюса.",
+    "- Дистракторы в choice — правдоподобные ошибки русскоговорящих.",
+    "- Литовский — грамматически корректный, с обязательной диакритикой.",
+  ].join("\n");
+}
+
+export function buildRefreshUserPrompt(args: {
+  chapter: LessonChapter;
+  vocab: { lt: string; ru: string }[];
+  oldExercises: { question?: string; ru?: string }[];
+}): string {
+  const old = args.oldExercises
+    .map((e) => e.question ?? e.ru)
+    .filter(Boolean)
+    .join("; ");
+  return [
+    `Тема урока: «${args.chapter.title}»`,
+    args.chapter.grammar.length > 0 ? `Грамматика: ${args.chapter.grammar.join("; ")}` : null,
+    `Слова урока: ${args.vocab.map((v) => `${v.lt} (${v.ru})`).join(", ")}`,
+    `Прежние упражнения (их НЕ повторять): ${old}`,
+    "Составь новый набор упражнений.",
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 export function buildLessonSystemPrompt(): string {
