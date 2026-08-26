@@ -8,6 +8,8 @@ import remarkGfm from "remark-gfm";
 import Spinner from "@/components/Spinner";
 import ChoiceExercise from "@/components/ChoiceExercise";
 import AssembleExercise from "@/components/AssembleExercise";
+import Mascot from "@/components/Mascot";
+import Confetti from "@/components/Confetti";
 import type { LessonContent } from "@/lib/lesson";
 
 type LessonResponse = {
@@ -174,8 +176,12 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
         )}
 
         {state.phase === "ready" && mode === "finished" && (
-          <div className="mt-10 rounded-2xl bg-surface p-10 text-center shadow-sm">
-            <p className="font-heading text-4xl font-semibold text-accent">Šaunu!</p>
+          <div className="relative mt-10 overflow-hidden rounded-2xl bg-surface p-10 text-center shadow-sm">
+            <Confetti />
+            <div className="flex justify-center">
+              <Mascot mood="cheer" size={130} />
+            </div>
+            <p className="mt-2 font-heading text-4xl font-semibold text-accent">Šaunu!</p>
             <p className="mt-3 text-foreground/70">
               Верно {correctCount} из {exercises.length}
             </p>

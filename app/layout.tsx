@@ -13,7 +13,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Lietuvių treniruoklis",
+  title: "Claudelingo",
   description: "Персональный тренажёр литовского языка",
 };
 

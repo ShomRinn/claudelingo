@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Logo from "@/components/Logo";
+import Mascot from "@/components/Mascot";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -33,10 +35,16 @@ export default function LoginPage() {
         onSubmit={submit}
         className="w-full max-w-sm rounded-2xl bg-surface p-10 shadow-sm"
       >
-        <p className="text-sm font-medium tracking-wide text-accent uppercase">
-          Lietuvių treniruoklis
-        </p>
-        <h1 className="mt-2 font-heading text-2xl font-semibold">Вход</h1>
+        <div className="flex justify-center">
+          <Logo size="lg" />
+        </div>
+        <div className="relative mt-4 flex justify-center">
+          <Mascot mood="idle" size={120} />
+          <span className="absolute top-1 right-4 rounded-2xl rounded-bl-sm bg-accent px-3 py-1.5 font-heading text-sm font-semibold text-white shadow-sm">
+            Labas!
+          </span>
+        </div>
+        <h1 className="mt-3 text-center font-heading text-2xl font-semibold">Вход</h1>
         <input
           type="password"
           autoFocus

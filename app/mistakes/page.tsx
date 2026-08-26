@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Spinner from "@/components/Spinner";
+import Mascot from "@/components/Mascot";
 import ChoiceExercise, { type ChoiceExerciseData } from "@/components/ChoiceExercise";
 import AssembleExercise, { type AssembleExerciseData } from "@/components/AssembleExercise";
 import {
@@ -113,7 +114,10 @@ export default function MistakesPage() {
 
         {state.phase === "done" && (
           <div className="mt-10 rounded-2xl bg-surface p-10 text-center shadow-sm">
-            <p className="font-heading text-3xl font-semibold text-success">
+            <div className="flex justify-center">
+              <Mascot mood="happy" size={110} />
+            </div>
+            <p className="mt-2 font-heading text-3xl font-semibold text-success">
               Ошибок нет!
             </p>
             <p className="mt-2 text-foreground/60">

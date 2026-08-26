@@ -27,6 +27,100 @@ body {
   font-family: var(--font-inter), system-ui, sans-serif;
 }
 
+/* Гандрас — анимации маскота */
+@keyframes mascot-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+.mascot-idle {
+  animation: mascot-bob 3s ease-in-out infinite;
+}
+@keyframes mascot-cheer {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  30% {
+    transform: translateY(-14px) rotate(-4deg);
+  }
+  55% {
+    transform: translateY(0) rotate(0deg);
+  }
+  80% {
+    transform: translateY(-7px) rotate(3deg);
+  }
+}
+.mascot-cheer {
+  animation: mascot-cheer 1.2s ease-in-out infinite;
+  transform-origin: 50% 95%;
+}
+.mascot-happy {
+  animation: mascot-bob 2s ease-in-out infinite;
+}
+@keyframes wing-flap {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-16deg);
+  }
+}
+.mascot-cheer .mascot-wing,
+.mascot-happy .mascot-wing {
+  animation: wing-flap 0.7s ease-in-out infinite;
+  transform-origin: 60% 58%;
+  transform-box: fill-box;
+}
+
+/* Конфетти на экранах успеха */
+@keyframes confetti-fall {
+  0% {
+    transform: translateY(-12px) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(140px) rotate(520deg);
+    opacity: 0;
+  }
+}
+.confetti-piece {
+  position: absolute;
+  top: 0;
+  width: 8px;
+  height: 12px;
+  border-radius: 2px;
+  animation: confetti-fall 2.6s ease-in infinite;
+}
+
+/* Живой отклик кнопок */
+button {
+  transition: transform 120ms ease;
+}
+button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot-idle,
+  .mascot-cheer,
+  .mascot-happy,
+  .mascot-cheer .mascot-wing,
+  .mascot-happy .mascot-wing,
+  .confetti-piece,
+  .card-enter {
+    animation: none;
+  }
+}
+
 /* Появление новой карточки: анимация вместо блокирующей паузы */
 @keyframes card-enter {
   from {

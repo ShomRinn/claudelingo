@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Spinner from "@/components/Spinner";
+import Mascot from "@/components/Mascot";
+import Confetti from "@/components/Confetti";
 import type { SrsRating } from "@/lib/srs";
 import { damerauLevenshtein, diffLetters, type TypedVerdict } from "@/lib/answer";
 import { checkLtAnswer, checkRuAnswer, verdictToRating } from "@/lib/typedReview";
@@ -258,8 +260,12 @@ export default function VocabPage() {
         )}
 
         {state.phase === "ready" && isDone(state.session) && (
-          <div className="mt-10 rounded-2xl bg-surface p-10 text-center shadow-sm">
-            <p className="font-heading text-3xl font-semibold text-success">
+          <div className="relative mt-10 overflow-hidden rounded-2xl bg-surface p-10 text-center shadow-sm">
+            <Confetti />
+            <div className="flex justify-center">
+              <Mascot mood="happy" size={110} />
+            </div>
+            <p className="mt-2 font-heading text-3xl font-semibold text-success">
               Всё повторено!
             </p>
             <dl className="mt-6 grid grid-cols-3 gap-3 text-center">

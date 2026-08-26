@@ -9,6 +9,8 @@ import ProgramPath, {
   type BookView,
   type ChapterView,
 } from "@/components/ProgramPath";
+import Logo from "@/components/Logo";
+import Mascot from "@/components/Mascot";
 
 type ProgramData = {
   id: number;
@@ -168,10 +170,8 @@ export default function Home() {
       <div className="w-full max-w-xl">
         <header className="mb-8 flex items-end justify-between">
           <div>
-            <p className="text-sm font-medium tracking-wide text-accent uppercase">
-              Lietuvių treniruoklis
-            </p>
-            <h1 className="mt-1 font-heading text-3xl font-semibold">
+            <Logo />
+            <h1 className="mt-2 font-heading text-3xl font-semibold">
               {program && program.chapters.length > 0 && !addingBook
                 ? "Твоя программа"
                 : "Начнём с учебника"}
@@ -250,6 +250,9 @@ export default function Home() {
 
         {showDrop && (
           <div className="rounded-2xl bg-surface p-8 shadow-sm">
+            <div className="mb-4 flex justify-center">
+              <Mascot mood="idle" size={110} />
+            </div>
             <p className="mb-6 text-foreground/70">
               {addingBook
                 ? "Вторая книга вольётся в ту же программу: пересечения тем объединятся."
