@@ -30,6 +30,7 @@ type VocabWord = {
   ru: string;
   example: string | null;
   audio_url: string | null;
+  has_table: boolean;
 };
 
 type VocabStats = {
@@ -580,6 +581,15 @@ export default function VocabPage() {
                     <span className="mt-3 text-sm text-foreground/60 italic">
                       {currentItem(state.session)!.example}
                     </span>
+                  )}
+                  {currentItem(state.session)!.has_table && (
+                    <Link
+                      href={`/table/${currentItem(state.session)!.id}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="mt-3 text-sm font-medium text-accent hover:underline"
+                    >
+                      Таблица склонения →
+                    </Link>
                   )}
                 </div>
               </div>

@@ -18,9 +18,28 @@ export const maxDuration = 120;
 
 const MAX_REGENERATIONS = 2;
 
-/** Слова без морфологии — фронт заполняет их по одному. */
-export async function GET() {
+/**
+ * Без параметров — слова без морфологии (фронт заполняет по одному).
+ * ?wordId= — карточка слова с парадигмой для таблицы склонения.
+ */
+export async function GET(req: NextRequest) {
   const supabase = getSupabase();
+  const wordId = Number(req.nextUrl.searchParams.get("wordId")) || 0;
+  if (wordId) {
+    const { data: word, error } = await supabase
+      .from("words")
+      .select("id, lemma, ru, pos, morphology, stability")
+      .eq("id", wordId)
+      .maybeSingle();
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+    if (!word) {
+      return NextResponse.json({ error: `Слово ${wordId} не найдено` }, { status: 404 });
+    }
+    return NextResponse.json({ word });
+  }
+
   const { data, error } = await supabase
     .from("words")
     .select("id, lemma")
