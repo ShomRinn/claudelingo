@@ -208,6 +208,7 @@ export default function Home() {
                 { href: "/dictation", label: "Диктант" },
                 { href: "/recall", label: "По памяти" },
                 { href: "/shadowing", label: "Вслух" },
+                { href: "/listening", label: "Аудирование" },
               ].map(({ href, label }) => (
                 <Link
                   key={href}

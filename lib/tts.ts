@@ -10,8 +10,14 @@ export function speakableText(lemma: string): string {
   return lemma.replace(/\s*\/\s*/gu, ", ");
 }
 
-export function audioPath(prefix: "words" | "phrases", text: string): string {
-  return `${prefix}/${createHash("sha256").update(text).digest("hex")}.mp3`;
+/** voiceId участвует в ключе, только когда голос не дефолтный. */
+export function audioPath(
+  prefix: "words" | "phrases",
+  text: string,
+  voiceId?: string,
+): string {
+  const key = voiceId ? `${voiceId}|${text}` : text;
+  return `${prefix}/${createHash("sha256").update(key).digest("hex")}.mp3`;
 }
 
 /** Ошибка ElevenLabs; retryable — временная (429/5xx/сеть), имеет смысл повторить. */
@@ -38,9 +44,9 @@ function logQuotaHeaders(headers: Headers): void {
 }
 
 /** Один запрос к ElevenLabs; бросает TtsError с признаком retryable. */
-async function generateSpeech(text: string): Promise<Uint8Array> {
+async function generateSpeech(text: string, voiceOverride?: string): Promise<Uint8Array> {
   const apiKey = process.env.ELEVENLABS_API_KEY;
-  const voiceId = process.env.ELEVENLABS_VOICE_ID;
+  const voiceId = voiceOverride ?? process.env.ELEVENLABS_VOICE_ID;
   if (!apiKey || !voiceId) throw new TtsError("ElevenLabs env не настроен", false);
 
   const res = await fetch(
@@ -96,14 +102,15 @@ export async function ensureAudioCached(
   text: string,
   prefix: "words" | "phrases",
   retries = 0,
+  voiceId?: string,
 ): Promise<{ url: string; path: string; cached: boolean }> {
-  const path = audioPath(prefix, text);
+  const path = audioPath(prefix, text, voiceId);
   const url = publicUrl(AUDIO_BUCKET, path);
   if (await publicObjectExists(AUDIO_BUCKET, path)) {
     return { url, path, cached: true };
   }
 
-  const audio = await withTtsRetries(() => generateSpeech(text), { retries });
+  const audio = await withTtsRetries(() => generateSpeech(text, voiceId), { retries });
   await uploadObject(path, audio, "audio/mpeg", AUDIO_BUCKET);
   return { url, path, cached: false };
 }
@@ -160,4 +167,27 @@ export async function pregenerateLessonAudio(
     }
   }
   console.log("[tts-pregen] готово");
+}
+
+/** Предгенерация озвучки реплик диалога (каждая своим голосом). */
+export async function pregenerateDialogueAudio(
+  lines: { lt: string; voiceId?: string }[],
+): Promise<void> {
+  for (const line of lines) {
+    try {
+      const { cached } = await ensureAudioCached(
+        line.lt,
+        "phrases",
+        PREGEN_RETRIES,
+        line.voiceId,
+      );
+      if (!cached) {
+        console.log(`[tts-pregen] реплика: ${line.lt.slice(0, 40)}`);
+        await sleep(PREGEN_PAUSE_MS);
+      }
+    } catch (e) {
+      console.error(`[tts-pregen] реплика не озвучена:`, e);
+    }
+  }
+  console.log("[tts-pregen] диалог готов");
 }

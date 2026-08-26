@@ -9,8 +9,12 @@ export const MODELS = {
 /** Озвучка: v3 — единственная модель ElevenLabs с официальным литовским. */
 export const TTS_MODEL = "eleven_v3";
 
+/** Второй голос для диалогов (Sarah) — собеседница George из env. */
+export const TTS_VOICE_B = "EXAVITQu4vr4xnSDxMaL";
+
 export const MAX_TOKENS = {
   analyze: 8000,
   lesson: 6000,
   validate: 2000,
+  dialogue: 3000,
 } as const;

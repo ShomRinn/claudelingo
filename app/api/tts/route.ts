@@ -1,16 +1,21 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
+import { TTS_VOICE_B } from "@/lib/config";
 import { audioPath, ensureAudioCached, speakableText } from "@/lib/tts";
 
 export const maxDuration = 60;
 
 /**
- * Озвучка слова (?wordId=) или произвольной фразы (?text= — для диктантов).
+ * Озвучка слова (?wordId=) или произвольной фразы (?text= — для диктантов
+ * и диалогов; &voice=B — второй голос реплик).
  * Кэш в публичном бакете audio: повторный вызов не дёргает ElevenLabs.
  */
 export async function GET(req: NextRequest) {
   const wordId = Number(req.nextUrl.searchParams.get("wordId")) || 0;
   const phrase = req.nextUrl.searchParams.get("text")?.trim() ?? "";
+  // второй голос — только для фраз: словарные карточки всегда основным
+  const voiceId =
+    !wordId && req.nextUrl.searchParams.get("voice") === "B" ? TTS_VOICE_B : undefined;
   if (!wordId && !phrase) {
     return NextResponse.json({ error: "Нужен ?wordId= или ?text=" }, { status: 400 });
   }
@@ -34,8 +39,10 @@ export async function GET(req: NextRequest) {
 
   const prefix = wordId ? "words" : "phrases";
   try {
-    const { url, cached } = await ensureAudioCached(text, prefix);
-    console.log(`[tts] ${cached ? "кэш" : "генерация"}: ${audioPath(prefix, text)}`);
+    const { url, cached } = await ensureAudioCached(text, prefix, 0, voiceId);
+    console.log(
+      `[tts] ${cached ? "кэш" : "генерация"}: ${audioPath(prefix, text, voiceId)}`,
+    );
     if (wordId && !cached) {
       await supabase
         .from("words")
