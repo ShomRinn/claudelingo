@@ -14,23 +14,34 @@ export function audioPath(prefix: "words" | "phrases", text: string): string {
   return `${prefix}/${createHash("sha256").update(text).digest("hex")}.mp3`;
 }
 
-/**
- * Гарантирует наличие озвучки в кэше: при промахе генерирует через
- * ElevenLabs и сохраняет в бакет. Бросает при недоступности сервисов.
- */
-export async function ensureAudioCached(
-  text: string,
-  prefix: "words" | "phrases",
-): Promise<{ url: string; path: string; cached: boolean }> {
+/** Ошибка ElevenLabs; retryable — временная (429/5xx/сеть), имеет смысл повторить. */
+export class TtsError extends Error {
+  constructor(
+    message: string,
+    readonly retryable: boolean,
+  ) {
+    super(message);
+  }
+}
+
+export function isRetryableStatus(status: number): boolean {
+  return status === 429 || status >= 500;
+}
+
+/** Остаток квоты символов из заголовков ответа ElevenLabs (xi-character-*). */
+function logQuotaHeaders(headers: Headers): void {
+  const quota: string[] = [];
+  headers.forEach((value, name) => {
+    if (/character|quota/i.test(name)) quota.push(`${name}=${value}`);
+  });
+  if (quota.length > 0) console.log(`[tts] квота: ${quota.join(", ")}`);
+}
+
+/** Один запрос к ElevenLabs; бросает TtsError с признаком retryable. */
+async function generateSpeech(text: string): Promise<Uint8Array> {
   const apiKey = process.env.ELEVENLABS_API_KEY;
   const voiceId = process.env.ELEVENLABS_VOICE_ID;
-  if (!apiKey || !voiceId) throw new Error("ElevenLabs env не настроен");
-
-  const path = audioPath(prefix, text);
-  const url = publicUrl(AUDIO_BUCKET, path);
-  if (await publicObjectExists(AUDIO_BUCKET, path)) {
-    return { url, path, cached: true };
-  }
+  if (!apiKey || !voiceId) throw new TtsError("ElevenLabs env не настроен", false);
 
   const res = await fetch(
     `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`,
@@ -40,17 +51,65 @@ export async function ensureAudioCached(
       body: JSON.stringify({ text, model_id: TTS_MODEL }),
     },
   ).catch(() => null);
-  if (!res || !res.ok) {
-    const detail = res ? `${res.status}: ${await res.text().catch(() => "")}` : "нет ответа";
-    throw new Error(`ElevenLabs недоступен (${detail.slice(0, 200)})`);
+  if (!res) throw new TtsError("ElevenLabs недоступен (нет ответа)", true);
+  logQuotaHeaders(res.headers);
+  if (!res.ok) {
+    const detail = `${res.status}: ${await res.text().catch(() => "")}`;
+    throw new TtsError(
+      `ElevenLabs недоступен (${detail.slice(0, 200)})`,
+      isRetryableStatus(res.status),
+    );
+  }
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+export const RETRY_BASE_MS = 2000;
+
+/**
+ * Экспоненциальный ретрай временных ошибок TTS: паузы base, 2×base, 4×base…
+ * retries=0 — один запрос без повторов (интерактивный режим).
+ */
+export async function withTtsRetries<T>(
+  fn: () => Promise<T>,
+  opts: { retries: number; baseMs?: number; sleepFn?: (ms: number) => Promise<void> },
+): Promise<T> {
+  const { retries, baseMs = RETRY_BASE_MS, sleepFn = sleep } = opts;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn();
+    } catch (e) {
+      const retryable = e instanceof TtsError && e.retryable;
+      if (!retryable || attempt >= retries) throw e;
+      const pause = baseMs * 2 ** attempt;
+      console.warn(`[tts] временная ошибка, повтор через ${pause} мс: ${(e as Error).message}`);
+      await sleepFn(pause);
+    }
+  }
+}
+
+/**
+ * Гарантирует наличие озвучки в кэше: при промахе генерирует через
+ * ElevenLabs (с retries повторами на 429/5xx) и сохраняет в бакет.
+ * Бросает при недоступности сервисов.
+ */
+export async function ensureAudioCached(
+  text: string,
+  prefix: "words" | "phrases",
+  retries = 0,
+): Promise<{ url: string; path: string; cached: boolean }> {
+  const path = audioPath(prefix, text);
+  const url = publicUrl(AUDIO_BUCKET, path);
+  if (await publicObjectExists(AUDIO_BUCKET, path)) {
+    return { url, path, cached: true };
   }
 
-  const audio = new Uint8Array(await res.arrayBuffer());
+  const audio = await withTtsRetries(() => generateSpeech(text), { retries });
   await uploadObject(path, audio, "audio/mpeg", AUDIO_BUCKET);
   return { url, path, cached: false };
 }
 
 const PREGEN_PAUSE_MS = 1200;
+const PREGEN_RETRIES = 3;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -68,7 +127,11 @@ export async function pregenerateLessonAudio(
   const supabase = getSupabase();
   for (const lemma of vocabLemmas) {
     try {
-      const { path, cached } = await ensureAudioCached(speakableText(lemma), "words");
+      const { path, cached } = await ensureAudioCached(
+        speakableText(lemma),
+        "words",
+        PREGEN_RETRIES,
+      );
       if (!cached) {
         await supabase.from("words").update({ audio_path: path }).eq("lemma", lemma);
         console.log(`[tts-pregen] слово: ${lemma}`);
@@ -87,7 +150,7 @@ export async function pregenerateLessonAudio(
   }
   for (const phrase of phrases) {
     try {
-      const { cached } = await ensureAudioCached(phrase, "phrases");
+      const { cached } = await ensureAudioCached(phrase, "phrases", PREGEN_RETRIES);
       if (!cached) {
         console.log(`[tts-pregen] фраза: ${phrase.slice(0, 40)}`);
         await sleep(PREGEN_PAUSE_MS);
