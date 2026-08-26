@@ -7,6 +7,8 @@ export type ClientSettings = {
   autoPlay: boolean;
   /** production effect: подсказка «произнеси вслух, потом печатай» */
   productionEffect: boolean;
+  /** обратный диктант: сколько секунд фраза видна перед скрытием (3–5) */
+  recallSeconds: number;
 };
 
 const KEY = "claudelingo-settings-v1";
@@ -14,6 +16,7 @@ const KEY = "claudelingo-settings-v1";
 export const DEFAULT_SETTINGS: ClientSettings = {
   autoPlay: true,
   productionEffect: true,
+  recallSeconds: 4,
 };
 
 export function loadSettings(): ClientSettings {

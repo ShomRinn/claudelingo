@@ -8,7 +8,7 @@ import { checkLtAnswer } from "./typedReview";
 
 export type DictationItem =
   | { kind: "word"; wordId: number; lt: string; ru: string; audioUrl: string | null }
-  | { kind: "phrase"; lt: string; ru: string };
+  | { kind: "phrase"; lt: string; ru: string; audioUrl?: string | null };
 
 /** Размер сессии диктанта. */
 export const DICTATION_SESSION_SIZE = 12;
