@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { pickEndingExercises } from "@/lib/morph/ending";
 import type { FormWord } from "@/lib/morph/generate";
+import { caseOf, interleaveByCase } from "@/lib/morph/targeted";
 
 /**
  * Тренировка «заполни окончание»: слова с морфологией, изучаемые —
@@ -32,5 +33,8 @@ export async function GET(req: NextRequest) {
     ];
   }
 
-  return NextResponse.json({ exercises });
+  // interleaving: падежи чередуются, а не идут блоками
+  return NextResponse.json({
+    exercises: interleaveByCase(exercises, (e) => caseOf(e.targetKey)),
+  });
 }

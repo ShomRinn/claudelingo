@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { pickTransformTasks } from "@/lib/morph/transform";
 import type { FormWord } from "@/lib/morph/generate";
+import { caseOf, interleaveByCase } from "@/lib/morph/targeted";
 
 /** Трансформационный дрилл: пары «из→в» из полных именных парадигм. */
 export async function GET(req: NextRequest) {
@@ -14,7 +15,11 @@ export async function GET(req: NextRequest) {
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
+  // interleaving: целевые падежи чередуются, а не идут блоками
   return NextResponse.json({
-    tasks: pickTransformTasks((data ?? []) as FormWord[], count),
+    tasks: interleaveByCase(
+      pickTransformTasks((data ?? []) as FormWord[], count),
+      (t) => caseOf(t.toKey),
+    ),
   });
 }

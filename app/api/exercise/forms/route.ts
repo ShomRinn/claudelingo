@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { pickFormExercises, type FormWord } from "@/lib/morph/generate";
+import { caseOf, interleaveByCase } from "@/lib/morph/targeted";
 
 /**
  * Тренировка «выбери форму»: упражнения из слов пользователя с
@@ -31,5 +32,8 @@ export async function GET(req: NextRequest) {
     ];
   }
 
-  return NextResponse.json({ exercises });
+  // interleaving: клетки разных падежей чередуются, а не идут блоками
+  return NextResponse.json({
+    exercises: interleaveByCase(exercises, (e) => caseOf(e.targetKey)),
+  });
 }

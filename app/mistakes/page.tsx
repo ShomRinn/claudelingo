@@ -14,14 +14,9 @@ import {
   remainingCount,
   type Session,
 } from "@/lib/session";
+import { routeMistakes, type MistakeLike, type MorphTarget } from "@/lib/mistakeRouting";
 
-type Mistake = {
-  id: number;
-  word_id: number | null;
-  kind: string;
-  source: string;
-  payload: Record<string, unknown>;
-};
+type Mistake = MistakeLike;
 
 type State =
   | { phase: "loading" }
@@ -31,6 +26,7 @@ type State =
 
 export default function MistakesPage() {
   const [state, setState] = useState<State>({ phase: "loading" });
+  const [morphTargets, setMorphTargets] = useState<MorphTarget[]>([]);
   const [flipped, setFlipped] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -41,10 +37,27 @@ export default function MistakesPage() {
       return;
     }
     const body = await res.json();
-    if (body.mistakes.length === 0) {
+    // взвешивание (шаг 47): лексика — карточками + слово в повторы,
+    // морфология — целевыми дриллами по парадигме
+    const routed = routeMistakes(body.mistakes as Mistake[]);
+    setMorphTargets(routed.morphTargets);
+    const lexicalWordIds = [
+      ...new Set(routed.lexical.map((m) => m.word_id).filter(Boolean)),
+    ];
+    if (lexicalWordIds.length > 0) {
+      void fetch("/api/mistake/requeue", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ wordIds: lexicalWordIds }),
+      }).catch(() => null);
+    }
+    const cardMistakes = [...routed.lexical, ...routed.other];
+    if (cardMistakes.length === 0 && routed.morphTargets.length === 0) {
       setState({ phase: "done" });
+    } else if (cardMistakes.length === 0) {
+      setState({ phase: "done" }); // карточек нет — остались только дриллы ниже
     } else {
-      setState({ phase: "ready", session: createSession<Mistake>(body.mistakes) });
+      setState({ phase: "ready", session: createSession<Mistake>(cardMistakes) });
     }
   }, []);
 
@@ -112,16 +125,47 @@ export default function MistakesPage() {
           </p>
         )}
 
+        {morphTargets.length > 0 && state.phase !== "loading" && (
+          <div className="mt-4 rounded-2xl bg-surface p-5 shadow-sm">
+            <p className="text-sm font-medium tracking-wide text-accent uppercase">
+              Целевые дриллы
+            </p>
+            <p className="mt-1 text-sm text-foreground/60">
+              Морфологический промах закрывается дриллом по всей парадигме слова.
+            </p>
+            <div className="mt-3 space-y-2">
+              {morphTargets.map((t) => (
+                <Link
+                  key={t.wordId}
+                  href={`/targeted/${t.wordId}?weak=${t.weakCases.join(",")}&mid=${t.mistakeIds.join(",")}`}
+                  className="block rounded-xl bg-foreground/5 px-4 py-3 text-sm font-medium transition-colors hover:bg-accent/10"
+                >
+                  {t.lemma} — дрилл по парадигме
+                  {t.weakCases.length > 0 && (
+                    <span className="text-foreground/50">
+                      {" "}
+                      (слабое: {t.weakCases.join(", ")})
+                    </span>
+                  )}{" "}
+                  →
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
+
         {state.phase === "done" && (
           <div className="mt-10 rounded-2xl bg-surface p-10 text-center shadow-sm">
             <div className="flex justify-center">
               <Mascot mood="happy" size={110} />
             </div>
             <p className="mt-2 font-heading text-3xl font-semibold text-success">
-              Ошибок нет!
+              {morphTargets.length > 0 ? "Карточки отработаны!" : "Ошибок нет!"}
             </p>
             <p className="mt-2 text-foreground/60">
-              Все промахи отработаны. Так держать.
+              {morphTargets.length > 0
+                ? "Остались целевые дриллы — они выше."
+                : "Все промахи отработаны. Так держать."}
             </p>
           </div>
         )}
@@ -132,7 +176,9 @@ export default function MistakesPage() {
               Работа над ошибками
             </p>
             <div className="rounded-2xl bg-surface p-6 shadow-sm">
-              {mistake.source === "flashcard" && (
+              {(mistake.kind === "lexical" ||
+                mistake.kind === "diacritic" ||
+                mistake.source === "flashcard") && (
                 <div className="text-center">
                   <button
                     type="button"
@@ -140,7 +186,7 @@ export default function MistakesPage() {
                     className="w-full py-6"
                   >
                     <span className="font-heading text-3xl font-semibold">
-                      {String(mistake.payload.lemma ?? "")}
+                      {String(mistake.payload.lemma ?? mistake.payload.question ?? "")}
                     </span>
                     {flipped ? (
                       <span className="mt-3 block text-lg text-foreground/80">
