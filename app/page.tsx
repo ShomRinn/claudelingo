@@ -177,33 +177,11 @@ export default function Home() {
                 : "Начнём с учебника"}
             </h1>
           </div>
-          <div className="flex gap-2">
-            {program && program.chapters.some((c) => c.status === "done") && (
-              <>
-                <Link
-                  href="/dictation"
-                  className="rounded-full bg-surface px-4 py-2 text-sm font-medium shadow-sm"
-                >
-                  Диктант
-                </Link>
-                <Link
-                  href="/recall"
-                  className="rounded-full bg-surface px-4 py-2 text-sm font-medium shadow-sm"
-                >
-                  По памяти
-                </Link>
-                <Link
-                  href="/shadowing"
-                  className="rounded-full bg-surface px-4 py-2 text-sm font-medium shadow-sm"
-                >
-                  Вслух
-                </Link>
-              </>
-            )}
+          <div className="flex shrink-0 gap-2">
             {mistakeCount > 0 && (
               <Link
                 href="/mistakes"
-                className="rounded-full bg-danger px-4 py-2 text-sm font-medium text-white shadow-sm"
+                className="rounded-full bg-danger px-4 py-2 text-sm font-medium whitespace-nowrap text-white shadow-sm"
               >
                 Ошибки · {mistakeCount}
               </Link>
@@ -211,13 +189,36 @@ export default function Home() {
             {dueCount > 0 && (
               <Link
                 href="/vocab"
-                className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-white shadow-sm"
+                className="rounded-full bg-accent px-4 py-2 text-sm font-medium whitespace-nowrap text-white shadow-sm"
               >
                 Слова · {dueCount}
               </Link>
             )}
           </div>
         </header>
+
+        {loaded &&
+          !busy &&
+          !addingBook &&
+          program &&
+          program.chapters.some((c) => c.status === "done") && (
+            <nav className="-mt-4 mb-6 flex flex-wrap items-center gap-2">
+              <span className="mr-1 text-sm text-foreground/50">Тренировки:</span>
+              {[
+                { href: "/dictation", label: "Диктант" },
+                { href: "/recall", label: "По памяти" },
+                { href: "/shadowing", label: "Вслух" },
+              ].map(({ href, label }) => (
+                <Link
+                  key={href}
+                  href={href}
+                  className="rounded-full bg-surface px-4 py-2 text-sm font-medium whitespace-nowrap shadow-sm transition-colors hover:bg-accent/10"
+                >
+                  {label}
+                </Link>
+              ))}
+            </nav>
+          )}
 
         {!loaded && <Spinner text="Загружаю программу…" />}
 
