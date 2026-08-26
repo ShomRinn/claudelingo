@@ -192,6 +192,12 @@ export default function Home() {
                 >
                   По памяти
                 </Link>
+                <Link
+                  href="/shadowing"
+                  className="rounded-full bg-surface px-4 py-2 text-sm font-medium shadow-sm"
+                >
+                  Вслух
+                </Link>
               </>
             )}
             {mistakeCount > 0 && (
