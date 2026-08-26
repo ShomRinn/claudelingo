@@ -75,6 +75,21 @@ export type LessonChapter = {
   vocab_theme: string | null;
 };
 
+/** Дедупликация лемм без учёта регистра: отфильтровать уже существующие. */
+export function filterNewLemmas<T extends { lt: string }>(
+  vocab: T[],
+  existingLemmas: string[],
+): T[] {
+  const existing = new Set(existingLemmas.map((l) => l.trim().toLowerCase()));
+  const seen = new Set<string>();
+  return vocab.filter((v) => {
+    const key = v.lt.trim().toLowerCase();
+    if (existing.has(key) || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export type ValidationResult = { ok: boolean; errors: string[] };
 
 export const validatorResponseSchema = z.object({
@@ -162,7 +177,7 @@ export function buildLessonSystemPrompt(): string {
     "",
     "Требования к полям:",
     "- grammar: объяснение грамматики по-русски (markdown разрешён внутри строки). Объясняй с ОПОРОЙ на русский язык: контраст падежей и конструкций (например «kilmininkas отвечает на вопрос „кого/чего“, как русский родительный, но…»), а не объяснение с нуля. Все литовские примеры сразу с переводом.",
-    '- vocab: 6–8 слов по теме: {"lt": "слово", "ru": "перевод", "example": "литовский пример — русский перевод"}.',
+    '- vocab: 6–8 слов по теме: {"lt": "слово", "ru": "перевод", "example": "литовский пример — русский перевод"}. Поле lt — строго словарная форма: существительные — vardininkas ед.ч., глаголы — инфинитив, прилагательные — м.р. ед.ч.',
     '- exercises: РОВНО 4 упражнения {"type":"choice","question":"...","options":[4 варианта],"correct":индекс} и РОВНО 2 упражнения {"type":"assemble","ru":"русская фраза","lt":"литовский перевод","alternatives":["допустимые перестановки слов, если есть"]}.',
     "",
     "Правила контента:",

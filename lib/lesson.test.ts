@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   exercisesOnlySchema,
+  filterNewLemmas,
   lessonContentSchema,
   runLessonPipeline,
   validatorResponseSchema,
@@ -99,6 +100,31 @@ describe("validatorResponseSchema", () => {
   it("отклоняет мусор", () => {
     expect(() => validatorResponseSchema.parse({ ok: "да" })).toThrow();
     expect(() => validatorResponseSchema.parse({ errors: [] })).toThrow();
+  });
+});
+
+describe("filterNewLemmas — дедуп без учёта регистра", () => {
+  const vocab = [
+    { lt: "miestas", ru: "город" },
+    { lt: "Gatvė", ru: "улица" },
+    { lt: "namas", ru: "дом" },
+  ];
+
+  it("дубль-лемма в другом регистре не проходит", () => {
+    const result = filterNewLemmas(vocab, ["MIESTAS", "gatvė"]);
+    expect(result.map((v) => v.lt)).toEqual(["namas"]);
+  });
+
+  it("дубли внутри самого урока схлопываются", () => {
+    const result = filterNewLemmas(
+      [{ lt: "namas" }, { lt: "Namas" }, { lt: "butas" }],
+      [],
+    );
+    expect(result.map((v) => v.lt)).toEqual(["namas", "butas"]);
+  });
+
+  it("пустой словарь пропускает всё", () => {
+    expect(filterNewLemmas(vocab, [])).toHaveLength(3);
   });
 });
 

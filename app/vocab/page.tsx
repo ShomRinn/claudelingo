@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Spinner from "@/components/Spinner";
 import type { SrsRating } from "@/lib/srs";
+import { damerauLevenshtein, diffLetters, type TypedVerdict } from "@/lib/answer";
+import { checkLtAnswer, checkRuAnswer, verdictToRating } from "@/lib/typedReview";
 import {
   advanceSession,
   createSession,
@@ -30,7 +32,21 @@ type VocabStats = {
 type State =
   | { phase: "loading" }
   | { phase: "error"; message: string }
-  | { phase: "ready"; session: Session<VocabWord>; stats: VocabStats };
+  | {
+      phase: "ready";
+      session: Session<VocabWord>;
+      stats: VocabStats;
+      dictionary: string[];
+    };
+
+type Direction = "lt_ru" | "ru_lt";
+
+const VERDICT_TEXT: Record<TypedVerdict, { text: string; classes: string }> = {
+  correct: { text: "Точно!", classes: "text-success" },
+  typo: { text: "Почти верно — опечатка", classes: "text-accent" },
+  "diacritic-warning": { text: "Засчитано, но следи за диакритикой", classes: "text-accent" },
+  wrong: { text: "Неверно", classes: "text-danger" },
+};
 
 const RATING_BUTTONS: { rating: SrsRating; label: string; classes: string }[] = [
   { rating: "again", label: "Снова", classes: "border-danger text-danger" },
@@ -44,15 +60,30 @@ export default function VocabPage() {
   const [flipped, setFlipped] = useState(false);
   const [fading, setFading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<"flip" | "typed">("flip");
+  const [answeredCount, setAnsweredCount] = useState(0);
+  const [typedInput, setTypedInput] = useState("");
+  const [typedVerdict, setTypedVerdict] = useState<TypedVerdict | null>(null);
+
+  const direction: Direction = answeredCount % 2 === 0 ? "lt_ru" : "ru_lt";
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/vocab?due=1").catch(() => null);
+    const res = await fetch("/api/vocab").catch(() => null);
     if (!res?.ok) {
       setState({ phase: "error", message: "Не удалось загрузить словарь." });
       return;
     }
     const body = await res.json();
-    setState({ phase: "ready", session: createSession(body.words), stats: body.stats });
+    const now = Date.now();
+    const due = (body.words as (VocabWord & { due_at: string })[]).filter(
+      (w) => new Date(w.due_at).getTime() <= now,
+    );
+    setState({
+      phase: "ready",
+      session: createSession(due),
+      stats: body.stats,
+      dictionary: (body.words as { lemma: string }[]).map((w) => w.lemma),
+    });
   }, []);
 
   const started = useRef(false);
@@ -70,7 +101,11 @@ export default function VocabPage() {
     const res = await fetch("/api/review", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ wordId: word.id, rating }),
+      body: JSON.stringify({
+        wordId: word.id,
+        rating,
+        direction: mode === "typed" ? direction : "lt_ru",
+      }),
     }).catch(() => null);
     if (!res?.ok) {
       setBusy(false);
@@ -85,8 +120,13 @@ export default function VocabPage() {
         body: JSON.stringify({
           wordId: word.id,
           kind: "lexical",
-          source: "flashcard",
-          payload: { lemma: word.lemma, ru: word.ru, example: word.example },
+          source: mode === "typed" ? `typed-${direction}` : "flashcard",
+          payload: {
+            lemma: word.lemma,
+            ru: word.ru,
+            example: word.example,
+            answered: mode === "typed" ? typedInput : undefined,
+          },
         }),
       }).catch(() => null);
     }
@@ -105,7 +145,36 @@ export default function VocabPage() {
       setFlipped(false);
       setFading(false);
       setBusy(false);
+      setAnsweredCount((n) => n + 1);
+      setTypedInput("");
+      setTypedVerdict(null);
     }, 200);
+  }
+
+  function checkTypedAnswer() {
+    if (state.phase !== "ready" || typedVerdict !== null) return;
+    const word = currentItem(state.session);
+    if (!word || typedInput.trim().length === 0) return;
+    setTypedVerdict(
+      direction === "lt_ru"
+        ? checkRuAnswer(typedInput, word.ru)
+        : checkLtAnswer(typedInput, word.lemma, { dictionary: state.dictionary }),
+    );
+  }
+
+  /** Ближайший к вводу вариант эталона — для подсветки отличий. */
+  function closestExpected(word: VocabWord): string {
+    const source = direction === "lt_ru" ? word.ru.replace(/\([^)]*\)/gu, "") : word.lemma;
+    const variants = source
+      .split("/")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return variants.reduce((best, v) =>
+      damerauLevenshtein(typedInput.toLowerCase(), v.toLowerCase()) <
+      damerauLevenshtein(typedInput.toLowerCase(), best.toLowerCase())
+        ? v
+        : best,
+    );
   }
 
   return (
@@ -163,8 +232,133 @@ export default function VocabPage() {
         )}
 
         {state.phase === "ready" && currentItem(state.session) && (
+          <div className="mt-4 flex justify-center gap-1 rounded-full bg-foreground/5 p-1 text-sm">
+            {(
+              [
+                ["flip", "Переворот"],
+                ["typed", "Ввод"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => {
+                  setMode(value);
+                  setFlipped(false);
+                  setTypedInput("");
+                  setTypedVerdict(null);
+                }}
+                className={`flex-1 rounded-full px-4 py-1.5 transition-colors ${
+                  mode === value ? "bg-surface font-medium shadow-sm" : "text-foreground/60"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {state.phase === "ready" && currentItem(state.session) && mode === "typed" && (
           <div
-            className={`mt-6 transition-opacity duration-200 ${
+            className={`mt-4 transition-opacity duration-200 ${
+              fading ? "opacity-0" : "opacity-100"
+            }`}
+          >
+            <div className="rounded-2xl bg-surface p-8 text-center shadow-sm">
+              <p className="text-sm text-foreground/50">
+                {direction === "lt_ru" ? "напиши перевод по-русски" : "напиши по-литовски"}
+              </p>
+              <p className="mt-3 font-heading text-3xl font-semibold">
+                {direction === "lt_ru"
+                  ? currentItem(state.session)!.lemma
+                  : currentItem(state.session)!.ru}
+              </p>
+              <input
+                type="text"
+                value={typedInput}
+                disabled={typedVerdict !== null}
+                onChange={(e) => setTypedInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") checkTypedAnswer();
+                }}
+                placeholder={direction === "lt_ru" ? "перевод…" : "žodis…"}
+                className="mt-5 w-full rounded-lg border border-foreground/15 bg-background px-4 py-3 text-center outline-none focus:border-accent"
+              />
+              {typedVerdict === null ? (
+                <button
+                  type="button"
+                  disabled={typedInput.trim().length === 0}
+                  onClick={checkTypedAnswer}
+                  className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white disabled:opacity-40"
+                >
+                  Проверить
+                </button>
+              ) : (
+                <div className="mt-4 text-left">
+                  <p className={`text-center font-medium ${VERDICT_TEXT[typedVerdict].classes}`}>
+                    {VERDICT_TEXT[typedVerdict].text}
+                  </p>
+                  {typedVerdict !== "correct" && (
+                    <p className="mt-2 text-center font-mono text-lg">
+                      {diffLetters(typedInput, closestExpected(currentItem(state.session)!)).map(
+                        (op, i) => {
+                          if (op.type === "same")
+                            return <span key={i}>{op.char}</span>;
+                          if (op.type === "sub")
+                            return (
+                              <span key={i} className="rounded bg-danger/15 px-0.5 text-danger">
+                                {op.expected}
+                              </span>
+                            );
+                          if (op.type === "missing")
+                            return (
+                              <span key={i} className="rounded bg-accent/20 px-0.5 text-accent">
+                                {op.expected}
+                              </span>
+                            );
+                          return (
+                            <span key={i} className="rounded bg-danger/15 px-0.5 text-danger/60 line-through">
+                              {op.answer}
+                            </span>
+                          );
+                        },
+                      )}
+                    </p>
+                  )}
+                  <p className="mt-2 text-center text-sm text-foreground/60">
+                    Правильно:{" "}
+                    <span className="font-medium text-foreground">
+                      {direction === "lt_ru"
+                        ? currentItem(state.session)!.ru
+                        : currentItem(state.session)!.lemma}
+                    </span>
+                  </p>
+                  <div className="mt-4 grid grid-cols-4 gap-2">
+                    {RATING_BUTTONS.map(({ rating, label, classes }) => (
+                      <button
+                        key={rating}
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void submitRating(rating)}
+                        className={`rounded-xl border bg-surface px-2 py-3 text-sm font-medium disabled:opacity-40 ${classes} ${
+                          verdictToRating(typedVerdict) === rating
+                            ? "ring-2 ring-accent ring-offset-1"
+                            : ""
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {state.phase === "ready" && currentItem(state.session) && mode === "flip" && (
+          <div
+            className={`mt-4 transition-opacity duration-200 ${
               fading ? "opacity-0" : "opacity-100"
             }`}
           >

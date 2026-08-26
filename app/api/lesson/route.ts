@@ -7,6 +7,7 @@ import {
   buildLessonSystemPrompt,
   buildLessonUserPrompt,
   buildValidatorSystemPrompt,
+  filterNewLemmas,
   lessonContentSchema,
   runLessonPipeline,
   validatorResponseSchema,
@@ -144,18 +145,25 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: insertError.message }, { status: 500 });
   }
 
-  // Слова урока → словарь: upsert по lemma, конфликт — пропустить
-  // (существующая запись не перезаписывается); srs_level=0 и due_at=now —
-  // дефолты схемы. Статус главы → generated (пройденную не трогаем).
-  const rows = lesson.vocab.map((v) => ({
+  // Слова урока → словарь: дедуп лемм без учёта регистра против существующих,
+  // затем upsert по lemma (конфликт — пропустить, на случай гонки);
+  // srs_level=0 и due_at=now — дефолты схемы.
+  const { data: existingWords } = await supabase.from("words").select("lemma");
+  const rows = filterNewLemmas(
+    lesson.vocab,
+    (existingWords ?? []).map((w) => w.lemma),
+  ).map((v) => ({
     lemma: v.lt,
     ru: v.ru,
     example: v.example,
     chapter_id: chapterId,
   }));
-  const { error: wordsError } = await supabase
-    .from("words")
-    .upsert(rows, { onConflict: "lemma", ignoreDuplicates: true });
+  const { error: wordsError } =
+    rows.length === 0
+      ? { error: null }
+      : await supabase
+          .from("words")
+          .upsert(rows, { onConflict: "lemma", ignoreDuplicates: true });
   const { error: statusError } = wordsError
     ? { error: null }
     : await supabase
