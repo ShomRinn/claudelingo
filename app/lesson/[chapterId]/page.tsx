@@ -2,6 +2,7 @@
 
 import { use, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import Spinner from "@/components/Spinner";
@@ -24,8 +25,12 @@ type State =
 export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
   const { chapterId } = use(props.params);
   const [state, setState] = useState<State>({ phase: "loading" });
-  const [mode, setMode] = useState<"lesson" | "exercises">("lesson");
+  const router = useRouter();
+  const [mode, setMode] = useState<"lesson" | "exercises" | "finished">("lesson");
   const [exerciseIndex, setExerciseIndex] = useState(0);
+  const [correctCount, setCorrectCount] = useState(0);
+  const [marking, setMarking] = useState(false);
+  const [markError, setMarkError] = useState(false);
 
   const load = useCallback(async () => {
     setState({ phase: "loading" });
@@ -63,14 +68,29 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
   const exercises: LessonContent["exercises"] =
     state.phase === "ready" ? state.data.lesson.exercises : [];
 
-  // счёт верных ответов появится на экране завершения (шаг 19)
-  function finishExercise() {
+  function finishExercise(wasCorrect: boolean) {
+    if (wasCorrect) setCorrectCount((n) => n + 1);
     if (exerciseIndex + 1 >= exercises.length) {
-      setMode("lesson");
-      setExerciseIndex(0);
+      setMode("finished");
     } else {
       setExerciseIndex((i) => i + 1);
     }
+  }
+
+  async function markDone() {
+    setMarking(true);
+    setMarkError(false);
+    const res = await fetch("/api/chapter/done", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chapterId: Number(chapterId) }),
+    }).catch(() => null);
+    if (res?.status === 204) {
+      router.push("/");
+      return;
+    }
+    setMarking(false);
+    setMarkError(true);
   }
 
   return (
@@ -82,6 +102,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
             onClick={() => {
               setMode("lesson");
               setExerciseIndex(0);
+              setCorrectCount(0);
             }}
             className="text-sm text-foreground/60 hover:text-foreground"
           >
@@ -108,6 +129,39 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
               className="mt-3 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white"
             >
               Попробовать ещё раз
+            </button>
+          </div>
+        )}
+
+        {state.phase === "ready" && mode === "finished" && (
+          <div className="mt-10 rounded-2xl bg-surface p-10 text-center shadow-sm">
+            <p className="font-heading text-4xl font-semibold text-accent">Šaunu!</p>
+            <p className="mt-3 text-foreground/70">
+              Верно {correctCount} из {exercises.length}
+            </p>
+            <button
+              type="button"
+              disabled={marking}
+              onClick={() => void markDone()}
+              className="mt-8 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white disabled:opacity-40"
+            >
+              {marking ? "Отмечаю…" : "Отметить пройденной"}
+            </button>
+            {markError && (
+              <p className="mt-3 text-sm text-danger">
+                Не получилось сохранить. Попробуй ещё раз.
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setMode("lesson");
+                setExerciseIndex(0);
+                setCorrectCount(0);
+              }}
+              className="mt-4 text-sm text-foreground/60"
+            >
+              Вернуться к уроку
             </button>
           </div>
         )}
@@ -186,7 +240,11 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
 
             <button
               type="button"
-              onClick={() => setMode("exercises")}
+              onClick={() => {
+                setExerciseIndex(0);
+                setCorrectCount(0);
+                setMode("exercises");
+              }}
               disabled={exercises.length === 0}
               className="mt-8 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white disabled:opacity-40"
             >
