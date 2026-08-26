@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import PdfDrop, { type UploadedBook } from "@/components/PdfDrop";
 import Spinner from "@/components/Spinner";
 import ProgramPath, {
@@ -41,12 +42,20 @@ export default function Home() {
   const [loaded, setLoaded] = useState(false);
   const [flow, setFlow] = useState<Flow>({ phase: "idle" });
   const [addingBook, setAddingBook] = useState(false);
+  const [dueCount, setDueCount] = useState(0);
 
   const reload = useCallback(async () => {
-    const res = await fetch("/api/program").catch(() => null);
-    if (res?.ok) {
-      const body = await res.json();
+    const [programRes, vocabRes] = await Promise.all([
+      fetch("/api/program").catch(() => null),
+      fetch("/api/vocab?due=1").catch(() => null),
+    ]);
+    if (programRes?.ok) {
+      const body = await programRes.json();
       setProgram(body.program);
+    }
+    if (vocabRes?.ok) {
+      const body = await vocabRes.json();
+      setDueCount(body.stats?.due ?? 0);
     }
     setLoaded(true);
   }, []);
@@ -153,6 +162,14 @@ export default function Home() {
                 : "Начнём с учебника"}
             </h1>
           </div>
+          {dueCount > 0 && (
+            <Link
+              href="/vocab"
+              className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-white shadow-sm"
+            >
+              Слова · {dueCount}
+            </Link>
+          )}
         </header>
 
         {!loaded && <Spinner text="Загружаю программу…" />}
