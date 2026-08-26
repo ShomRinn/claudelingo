@@ -26,6 +26,7 @@ type Flow =
       phase: "error";
       message: string;
       resume?: { bookId: number; part: number; parts?: number };
+      resumePrepare?: { bookId: number };
     };
 
 async function readError(res: Response): Promise<string> {
@@ -122,11 +123,19 @@ export default function Home() {
           body: JSON.stringify({ bookId: book.bookId }),
         });
       } catch {
-        setFlow({ phase: "error", message: "Обрыв сети при подготовке файла." });
+        setFlow({
+          phase: "error",
+          message: "Обрыв сети при подготовке файла.",
+          resumePrepare: { bookId: book.bookId },
+        });
         return;
       }
       if (!res.ok) {
-        setFlow({ phase: "error", message: await readError(res) });
+        setFlow({
+          phase: "error",
+          message: await readError(res),
+          resumePrepare: { bookId: book.bookId },
+        });
         return;
       }
       const { parts } = await res.json();
@@ -212,6 +221,20 @@ export default function Home() {
                   className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white"
                 >
                   Продолжить с части {flow.resume.part}
+                </button>
+              )}
+              {flow.resumePrepare && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void startPipeline({
+                      bookId: flow.resumePrepare!.bookId,
+                      fileName: "",
+                    })
+                  }
+                  className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white"
+                >
+                  Повторить подготовку
                 </button>
               )}
               <button

@@ -135,7 +135,11 @@ export default function VocabPage() {
       phase: "ready",
       session: restoreSession(due),
       stats: body.stats,
-      dictionary: (body.words as { lemma: string }[]).map((w) => w.lemma),
+      // пары «lietuvis / lietuvė» разворачиваются в отдельные словарные
+      // единицы — иначе правило «диакритика меняет слово» их не видит
+      dictionary: (body.words as { lemma: string }[]).flatMap((w) =>
+        w.lemma.split("/").map((part) => part.trim()),
+      ),
     });
   }, []);
 

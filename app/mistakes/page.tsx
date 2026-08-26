@@ -59,11 +59,19 @@ export default function MistakesPage() {
     const mistake = currentItem(state.session);
     if (!mistake) return;
     if (correct) {
-      await fetch("/api/mistake/clear", {
+      const res = await fetch("/api/mistake/clear", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: mistake.id }),
       }).catch(() => null);
+      if (!res?.ok && res?.status !== 404) {
+        // не удалось вычистить — не помечаем отработанной, иначе счётчики разойдутся
+        setState({
+          phase: "error",
+          message: "Не удалось сохранить отработку. Обнови страницу.",
+        });
+        return;
+      }
     }
     const next = advanceSession(state.session, correct ? "good" : "again");
     setFlipped(false);

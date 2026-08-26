@@ -44,6 +44,13 @@ export async function POST(req: NextRequest) {
     /part-\d+\.pdf$/.test(p),
   );
   const parts = partFiles.length;
+  if (parts === 0) {
+    // ретрай после обрыва сети на последней части: сервер уже всё обработал
+    return NextResponse.json(
+      { error: "Части уже обработаны, программа собрана — обнови страницу" },
+      { status: 409 },
+    );
+  }
   if (part > parts) {
     return NextResponse.json(
       { error: `Часть ${part} не существует (всего ${parts})` },

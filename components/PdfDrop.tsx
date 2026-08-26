@@ -7,10 +7,9 @@ export type UploadedBook = { bookId: number; fileName: string };
 type Props = {
   onUploaded: (book: UploadedBook) => void;
   onError: (message: string) => void;
-  onProgress?: (percent: number) => void;
 };
 
-export default function PdfDrop({ onUploaded, onError, onProgress }: Props) {
+export default function PdfDrop({ onUploaded, onError }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [lang, setLang] = useState<"ru" | "lt">("ru");
   const [dragOver, setDragOver] = useState(false);
@@ -18,7 +17,11 @@ export default function PdfDrop({ onUploaded, onError, onProgress }: Props) {
   const [percent, setPercent] = useState(0);
 
   async function handleFile(file: File) {
-    if (file.type !== "application/pdf") {
+    // Windows иногда отдаёт пустой mime для PDF — принимаем и по расширению
+    const isPdf =
+      file.type === "application/pdf" ||
+      (file.type === "" && file.name.toLowerCase().endsWith(".pdf"));
+    if (!isPdf) {
       onError("Это не PDF. Нужен файл учебника в формате PDF.");
       return;
     }
@@ -44,9 +47,7 @@ export default function PdfDrop({ onUploaded, onError, onProgress }: Props) {
         xhr.setRequestHeader("x-upsert", "true");
         xhr.upload.onprogress = (e) => {
           if (e.lengthComputable) {
-            const p = Math.round((e.loaded / e.total) * 100);
-            setPercent(p);
-            onProgress?.(p);
+            setPercent(Math.round((e.loaded / e.total) * 100));
           }
         };
         xhr.onload = () =>
