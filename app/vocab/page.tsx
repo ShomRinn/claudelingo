@@ -5,6 +5,7 @@ import Link from "next/link";
 import Spinner from "@/components/Spinner";
 import Mascot from "@/components/Mascot";
 import Confetti from "@/components/Confetti";
+import AudioButton from "@/components/AudioButton";
 import type { SrsRating } from "@/lib/srs";
 import { damerauLevenshtein, diffLetters, type TypedVerdict } from "@/lib/answer";
 import { checkLtAnswer, checkRuAnswer, verdictToRating } from "@/lib/typedReview";
@@ -418,8 +419,12 @@ export default function VocabPage() {
         {state.phase === "ready" && currentItem(state.session) && mode === "flip" && (
           <div
             key={`flip-${currentItem(state.session)!.id}-${answeredCount}`}
-            className="card-enter mt-4"
+            className="card-enter relative mt-4"
           >
+            <AudioButton
+              wordId={currentItem(state.session)!.id}
+              className="absolute top-3 right-3 z-10"
+            />
             <button
               type="button"
               onClick={() => setFlipped(true)}

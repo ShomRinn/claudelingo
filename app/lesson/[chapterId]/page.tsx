@@ -10,6 +10,7 @@ import ChoiceExercise from "@/components/ChoiceExercise";
 import AssembleExercise from "@/components/AssembleExercise";
 import Mascot from "@/components/Mascot";
 import Confetti from "@/components/Confetti";
+import AudioButton from "@/components/AudioButton";
 import type { LessonContent } from "@/lib/lesson";
 
 type LessonResponse = {
@@ -27,6 +28,7 @@ type State =
 export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
   const { chapterId } = use(props.params);
   const [state, setState] = useState<State>({ phase: "loading" });
+  const [wordIds, setWordIds] = useState<Record<string, number>>({});
   const router = useRouter();
   const [mode, setMode] = useState<"lesson" | "exercises" | "finished">("lesson");
   const [exerciseIndex, setExerciseIndex] = useState(0);
@@ -58,6 +60,19 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
       return;
     }
     setState({ phase: "ready", data: await res.json() });
+    // id слов из словаря — для кнопок озвучки в списке слов (единый кэш)
+    const vocabRes = await fetch("/api/vocab").catch(() => null);
+    if (vocabRes?.ok) {
+      const body = await vocabRes.json();
+      setWordIds(
+        Object.fromEntries(
+          (body.words as { id: number; lemma: string }[]).map((w) => [
+            w.lemma.trim().toLowerCase(),
+            w.id,
+          ]),
+        ),
+      );
+    }
   }, [chapterId]);
 
   // guard от двойного вызова эффекта (StrictMode): повторный POST запустил бы
@@ -270,9 +285,15 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
               <ul className="space-y-3">
                 {state.data.lesson.vocab.map((word) => (
                   <li key={word.lt} className="rounded-2xl bg-surface p-4 shadow-sm">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <span className="font-heading text-lg font-semibold">
-                        {word.lt}
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="flex items-center gap-2">
+                        <AudioButton
+                          wordId={wordIds[word.lt.trim().toLowerCase()]}
+                          text={word.lt}
+                        />
+                        <span className="font-heading text-lg font-semibold">
+                          {word.lt}
+                        </span>
                       </span>
                       <span className="text-foreground/70">{word.ru}</span>
                     </div>
