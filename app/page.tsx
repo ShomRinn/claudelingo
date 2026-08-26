@@ -178,6 +178,14 @@ export default function Home() {
             </h1>
           </div>
           <div className="flex gap-2">
+            {program && program.chapters.some((c) => c.status === "done") && (
+              <Link
+                href="/dictation"
+                className="rounded-full bg-surface px-4 py-2 text-sm font-medium shadow-sm"
+              >
+                Диктант
+              </Link>
+            )}
             {mistakeCount > 0 && (
               <Link
                 href="/mistakes"
