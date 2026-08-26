@@ -277,8 +277,23 @@ export default function VocabPage() {
             ← К программе
           </Link>
           {state.phase === "ready" && !isDone(state.session) && (
-            <span className="text-sm text-foreground/60">
-              на повторение: {remainingCount(state.session)}
+            <span className="flex items-center gap-3">
+              <span className="text-sm text-foreground/60">
+                на повторение: {remainingCount(state.session)}
+              </span>
+              <button
+                type="button"
+                onClick={() => updateSettings({ autoPlay: !settings.autoPlay })}
+                aria-label={settings.autoPlay ? "Выключить звук" : "Включить звук"}
+                title={settings.autoPlay ? "Автоозвучка включена" : "Автоозвучка выключена"}
+                className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors ${
+                  settings.autoPlay
+                    ? "bg-accent/15 hover:bg-accent/25"
+                    : "bg-foreground/5 hover:bg-foreground/10 opacity-60"
+                }`}
+              >
+                <span aria-hidden>{settings.autoPlay ? "🔊" : "🔇"}</span>
+              </button>
             </span>
           )}
         </div>
@@ -511,14 +526,6 @@ export default function VocabPage() {
 
         {state.phase === "ready" && (
           <div className="mt-8 flex justify-center gap-6 text-xs text-foreground/50">
-            <label className="flex cursor-pointer items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={settings.autoPlay}
-                onChange={(e) => updateSettings({ autoPlay: e.target.checked })}
-              />
-              автоозвучка
-            </label>
             <label className="flex cursor-pointer items-center gap-1.5">
               <input
                 type="checkbox"
