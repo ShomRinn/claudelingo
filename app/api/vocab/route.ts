@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
+import { publicUrl } from "@/lib/storage";
 
 /** Выучено = стабильность от месяца в state review. */
 const LEARNED_STABILITY_DAYS = 30;
@@ -18,7 +19,11 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  const all = data ?? [];
+  // готовый публичный URL озвучки — для автоплея на клиенте
+  const all = (data ?? []).map((w) => ({
+    ...w,
+    audio_url: w.audio_path ? publicUrl("audio", w.audio_path) : null,
+  }));
   const now = Date.now();
   const isLearned = (w: (typeof all)[number]) =>
     w.state === "review" && (w.stability ?? 0) >= LEARNED_STABILITY_DAYS;

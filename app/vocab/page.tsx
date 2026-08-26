@@ -17,12 +17,19 @@ import {
   remainingCount,
   type Session,
 } from "@/lib/session";
+import {
+  DEFAULT_SETTINGS,
+  loadSettings,
+  saveSettings,
+  type ClientSettings,
+} from "@/lib/clientSettings";
 
 type VocabWord = {
   id: number;
   lemma: string;
   ru: string;
   example: string | null;
+  audio_url: string | null;
 };
 
 type VocabStats = {
@@ -118,10 +125,38 @@ export default function VocabPage() {
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<"flip" | "typed">("flip");
   const [answeredCount, setAnsweredCount] = useState(0);
+  const [settings, setSettings] = useState<ClientSettings>(DEFAULT_SETTINGS);
+
+  useEffect(() => {
+    // localStorage доступен только на клиенте
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSettings(loadSettings());
+  }, []);
+
+  function updateSettings(patch: Partial<ClientSettings>) {
+    setSettings((prev) => {
+      const next = { ...prev, ...patch };
+      saveSettings(next);
+      return next;
+    });
+  }
   const [typedInput, setTypedInput] = useState("");
   const [typedVerdict, setTypedVerdict] = useState<TypedVerdict | null>(null);
 
   const direction: Direction = answeredCount % 2 === 0 ? "lt_ru" : "ru_lt";
+
+  // автоозвучка литовской стороны (лицевая сторона flip-карточки),
+  // только если аудио уже в кэше — генерацию не ждём
+  const currentId = state.phase === "ready" ? (currentItem(state.session)?.id ?? null) : null;
+  const currentAudioUrl =
+    state.phase === "ready" ? (currentItem(state.session)?.audio_url ?? null) : null;
+  useEffect(() => {
+    if (mode !== "flip" || !settings.autoPlay || !currentAudioUrl) return;
+    const audio = new Audio(currentAudioUrl);
+    audio.play().catch(() => {
+      // браузер блокирует автоплей до первого взаимодействия — молчим
+    });
+  }, [currentId, currentAudioUrl, mode, settings.autoPlay]);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/vocab").catch(() => null);
@@ -333,6 +368,11 @@ export default function VocabPage() {
                   ? currentItem(state.session)!.lemma
                   : currentItem(state.session)!.ru}
               </p>
+              {settings.productionEffect && typedVerdict === null && (
+                <p className="mt-2 text-xs text-foreground/45">
+                  🗣 Произнеси вслух, потом печатай
+                </p>
+              )}
               <input
                 type="text"
                 value={typedInput}
@@ -466,6 +506,27 @@ export default function VocabPage() {
                 ))}
               </div>
             )}
+          </div>
+        )}
+
+        {state.phase === "ready" && (
+          <div className="mt-8 flex justify-center gap-6 text-xs text-foreground/50">
+            <label className="flex cursor-pointer items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={settings.autoPlay}
+                onChange={(e) => updateSettings({ autoPlay: e.target.checked })}
+              />
+              автоозвучка
+            </label>
+            <label className="flex cursor-pointer items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={settings.productionEffect}
+                onChange={(e) => updateSettings({ productionEffect: e.target.checked })}
+              />
+              напоминать произносить вслух
+            </label>
           </div>
         )}
       </div>
