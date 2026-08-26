@@ -5,7 +5,8 @@ import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import Spinner from "@/components/Spinner";
-import ChoiceExercise, { type ChoiceExerciseData } from "@/components/ChoiceExercise";
+import ChoiceExercise from "@/components/ChoiceExercise";
+import AssembleExercise from "@/components/AssembleExercise";
 import type { LessonContent } from "@/lib/lesson";
 
 type LessonResponse = {
@@ -59,11 +60,8 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
     void load();
   }, [load]);
 
-  // пока в потоке только «выбор»; «сборка фразы» подключается в шаге 18
-  const exercises: ChoiceExerciseData[] =
-    state.phase === "ready"
-      ? state.data.lesson.exercises.filter((e) => e.type === "choice")
-      : [];
+  const exercises: LessonContent["exercises"] =
+    state.phase === "ready" ? state.data.lesson.exercises : [];
 
   // счёт верных ответов появится на экране завершения (шаг 19)
   function finishExercise() {
@@ -128,11 +126,19 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
               </span>
             </div>
             <div className="mt-6 rounded-2xl bg-surface p-6 shadow-sm">
-              <ChoiceExercise
-                key={exerciseIndex}
-                exercise={exercises[exerciseIndex]}
-                onNext={finishExercise}
-              />
+              {exercises[exerciseIndex].type === "choice" ? (
+                <ChoiceExercise
+                  key={exerciseIndex}
+                  exercise={exercises[exerciseIndex]}
+                  onNext={finishExercise}
+                />
+              ) : (
+                <AssembleExercise
+                  key={exerciseIndex}
+                  exercise={exercises[exerciseIndex]}
+                  onNext={finishExercise}
+                />
+              )}
             </div>
           </div>
         )}
