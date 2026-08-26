@@ -27,6 +27,21 @@ body {
   font-family: var(--font-inter), system-ui, sans-serif;
 }
 
+/* Появление новой карточки: анимация вместо блокирующей паузы */
+@keyframes card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.card-enter {
+  animation: card-enter 180ms ease-out;
+}
+
 /* Теория урока — markdown от модели (заголовки, таблицы, списки) */
 .lesson-theory h1,
 .lesson-theory h2,

@@ -41,6 +41,60 @@ type State =
 
 type Direction = "lt_ru" | "ru_lt";
 
+/** Сессия переживает F5: порядок очереди и relearning-метки — в localStorage. */
+const SESSION_STORAGE_KEY = "vocab-session-v1";
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+
+function persistSession(session: Session<VocabWord> | null) {
+  try {
+    if (!session || session.queue.length === 0) {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+    } else {
+      localStorage.setItem(
+        SESSION_STORAGE_KEY,
+        JSON.stringify({
+          queueIds: session.queue.map((w) => w.id),
+          relearningIds: session.relearningIds,
+          savedAt: Date.now(),
+        }),
+      );
+    }
+  } catch {
+    // localStorage может быть недоступен — сессия просто не переживёт F5
+  }
+}
+
+function restoreSession(due: VocabWord[]): Session<VocabWord> {
+  try {
+    const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+    if (raw) {
+      const saved = JSON.parse(raw) as {
+        queueIds: number[];
+        relearningIds: number[];
+        savedAt: number;
+      };
+      if (Date.now() - saved.savedAt < SESSION_TTL_MS) {
+        const byId = new Map(due.map((w) => [w.id, w]));
+        const restored = saved.queueIds
+          .map((id) => byId.get(id))
+          .filter((w): w is VocabWord => Boolean(w));
+        // due-слова, которых не было в сохранённой очереди, — в конец
+        const restoredIds = new Set(restored.map((w) => w.id));
+        const appended = due.filter((w) => !restoredIds.has(w.id));
+        if (restored.length > 0) {
+          return {
+            queue: [...restored, ...appended],
+            relearningIds: saved.relearningIds.filter((id) => byId.has(id)),
+          };
+        }
+      }
+    }
+  } catch {
+    // битые данные — начинаем свежую сессию
+  }
+  return createSession(due);
+}
+
 const VERDICT_TEXT: Record<TypedVerdict, { text: string; classes: string }> = {
   correct: { text: "Точно!", classes: "text-success" },
   typo: { text: "Почти верно — опечатка", classes: "text-accent" },
@@ -58,7 +112,6 @@ const RATING_BUTTONS: { rating: SrsRating; label: string; classes: string }[] = 
 export default function VocabPage() {
   const [state, setState] = useState<State>({ phase: "loading" });
   const [flipped, setFlipped] = useState(false);
-  const [fading, setFading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<"flip" | "typed">("flip");
   const [answeredCount, setAnsweredCount] = useState(0);
@@ -80,7 +133,7 @@ export default function VocabPage() {
     );
     setState({
       phase: "ready",
-      session: createSession(due),
+      session: restoreSession(due),
       stats: body.stats,
       dictionary: (body.words as { lemma: string }[]).map((w) => w.lemma),
     });
@@ -130,25 +183,22 @@ export default function VocabPage() {
         }),
       }).catch(() => null);
     }
-    // fade: гасим карточку, меняем, проявляем следующую;
-    // «Снова» возвращает карточку в очередь этой же сессии (lib/session)
-    setFading(true);
-    setTimeout(() => {
-      const next = advanceSession(state.session, rating);
-      if (isDone(next)) {
-        started.current = false;
-        setState({ phase: "loading" });
-        void load();
-      } else {
-        setState({ ...state, session: next });
-      }
-      setFlipped(false);
-      setFading(false);
-      setBusy(false);
-      setAnsweredCount((n) => n + 1);
-      setTypedInput("");
-      setTypedVerdict(null);
-    }, 200);
+    // «Снова» возвращает карточку в очередь этой же сессии (lib/session);
+    // смена карточки мгновенная — появление анимируется CSS'ом по key
+    const next = advanceSession(state.session, rating);
+    persistSession(isDone(next) ? null : next);
+    if (isDone(next)) {
+      started.current = false;
+      setState({ phase: "loading" });
+      void load();
+    } else {
+      setState({ ...state, session: next });
+    }
+    setFlipped(false);
+    setBusy(false);
+    setAnsweredCount((n) => n + 1);
+    setTypedInput("");
+    setTypedVerdict(null);
   }
 
   function checkTypedAnswer() {
@@ -260,9 +310,8 @@ export default function VocabPage() {
 
         {state.phase === "ready" && currentItem(state.session) && mode === "typed" && (
           <div
-            className={`mt-4 transition-opacity duration-200 ${
-              fading ? "opacity-0" : "opacity-100"
-            }`}
+            key={`typed-${currentItem(state.session)!.id}-${answeredCount}`}
+            className="card-enter mt-4"
           >
             <div className="rounded-2xl bg-surface p-8 text-center shadow-sm">
               <p className="text-sm text-foreground/50">
@@ -358,9 +407,8 @@ export default function VocabPage() {
 
         {state.phase === "ready" && currentItem(state.session) && mode === "flip" && (
           <div
-            className={`mt-4 transition-opacity duration-200 ${
-              fading ? "opacity-0" : "opacity-100"
-            }`}
+            key={`flip-${currentItem(state.session)!.id}-${answeredCount}`}
+            className="card-enter mt-4"
           >
             <button
               type="button"

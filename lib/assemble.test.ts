@@ -37,6 +37,15 @@ describe("isAnswerAccepted", () => {
     expect(isAnswerAccepted("Gyvenu aš Vilniuje", MAIN, ALTS)).toBe(false);
   });
 
+  it("альтернатива с запятой в другом месте собирается из чипов main", () => {
+    const main = "Aš nesu rusas, aš lietuvis.";
+    const alt = "Aš lietuvis, aš nesu rusas.";
+    // чипы main дают «Aš lietuvis aš nesu rusas,» — внутренняя пунктуация
+    // не должна мешать зачёту альтернативного порядка
+    expect(isAnswerAccepted("Aš lietuvis aš nesu rusas,", main, [alt])).toBe(true);
+    expect(isAnswerAccepted("aš lietuvis aš nesu rusas", main, [alt])).toBe(true);
+  });
+
   it("потерянная диакритика — не засчитывается", () => {
     expect(isAnswerAccepted("As gyvenu Vilniuje", MAIN, ALTS)).toBe(false);
   });

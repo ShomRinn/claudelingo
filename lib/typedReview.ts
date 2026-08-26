@@ -31,10 +31,15 @@ export function ruVariants(ru: string): string[] {
     .filter(Boolean);
 }
 
+/** Русская мягкость: ё≈е, дефис≈пробел. */
+function looseRu(text: string): string {
+  return text.replace(/ё/gu, "е").replace(/Ё/gu, "Е").replace(/-/gu, " ");
+}
+
 /** lt→ru: мягкая проверка — лучший вердикт по любому из значений через «/». */
 export function checkRuAnswer(answer: string, ru: string): TypedVerdict {
   return ruVariants(ru).reduce<TypedVerdict>(
-    (best, variant) => bestVerdict(best, checkTyped(answer, variant)),
+    (best, variant) => bestVerdict(best, checkTyped(looseRu(answer), looseRu(variant))),
     "wrong",
   );
 }

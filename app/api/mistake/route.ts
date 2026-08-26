@@ -40,6 +40,32 @@ export async function POST(req: NextRequest) {
   }
 
   const supabase = getSupabase();
+
+  // дедуп: та же неотработанная ошибка не плодит дублей —
+  // по слову, а для безсловных упражнений по тексту задания
+  let dedup = supabase
+    .from("mistakes")
+    .select("id")
+    .is("cleared_at", null)
+    .eq("source", source)
+    .limit(1);
+  let canDedup = true;
+  if (wordId) {
+    dedup = dedup.eq("word_id", wordId);
+  } else if (typeof payload.question === "string") {
+    dedup = dedup.eq("payload->>question", payload.question);
+  } else if (typeof payload.ru === "string") {
+    dedup = dedup.eq("payload->>ru", payload.ru);
+  } else {
+    canDedup = false;
+  }
+  if (canDedup) {
+    const { data: existing } = await dedup.maybeSingle();
+    if (existing) {
+      return NextResponse.json({ id: existing.id, deduplicated: true });
+    }
+  }
+
   const { data, error } = await supabase
     .from("mistakes")
     .insert({ word_id: wordId, kind, payload, source })

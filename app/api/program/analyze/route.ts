@@ -120,40 +120,30 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Транзакций через PostgREST нет; приложение однопользовательское, поэтому
-  // просто аккуратный порядок: сдвиг позиций → обновления → вставки.
-  for (const ch of existing) {
-    const { error } = await supabase
-      .from("chapters")
-      .update({ position: ch.position + 1000 })
-      .eq("id", ch.id);
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-  for (const ch of merged) {
-    if (ch.id === null) continue;
-    const { error } = await supabase
-      .from("chapters")
-      .update({
-        grammar: ch.grammar,
-        vocab_theme: ch.vocab_theme,
-        source_refs: ch.source_refs,
-        position: ch.position,
-      })
-      .eq("id", ch.id);
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-  for (const ch of merged) {
-    if (ch.id !== null) continue;
-    const { error } = await supabase.from("chapters").insert({
-      program_id: book.program_id,
-      position: ch.position,
-      title: ch.title,
-      grammar: ch.grammar,
-      vocab_theme: ch.vocab_theme,
-      source_refs: ch.source_refs,
-      status: "new",
-    });
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  // Применение merge — атомарно в одной транзакции (функция из миграции 0005)
+  const { error: mergeError } = await supabase.rpc("apply_program_merge", {
+    p_program_id: book.program_id,
+    p_updates: merged
+      .filter((ch) => ch.id !== null)
+      .map(({ id, grammar, vocab_theme, source_refs, position }) => ({
+        id,
+        grammar,
+        vocab_theme,
+        source_refs,
+        position,
+      })),
+    p_inserts: merged
+      .filter((ch) => ch.id === null)
+      .map(({ position, title, grammar, vocab_theme, source_refs }) => ({
+        position,
+        title,
+        grammar,
+        vocab_theme,
+        source_refs,
+      })),
+  });
+  if (mergeError) {
+    return NextResponse.json({ error: mergeError.message }, { status: 500 });
   }
 
   if (part === parts) {

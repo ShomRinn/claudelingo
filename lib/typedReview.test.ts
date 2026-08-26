@@ -29,6 +29,11 @@ describe("checkRuAnswer (lt→ru, мягко)", () => {
     expect(checkRuAnswer("Литовец", "литовец / литовка")).toBe("correct");
   });
 
+  it("ё≈е и дефис≈пробел не считаются ошибкой", () => {
+    expect(checkRuAnswer("зеленый", "зелёный")).toBe("correct");
+    expect(checkRuAnswer("по литовски", "по-литовски")).toBe("correct");
+  });
+
   it("опечатка в русском — typo, чужое слово — wrong", () => {
     expect(checkRuAnswer("литовкo", "литовец / литовка")).toBe("typo"); // 1 правка
     expect(checkRuAnswer("литовциа", "литовец / литовка")).toBe("typo"); // 2 правки, слово 7 букв

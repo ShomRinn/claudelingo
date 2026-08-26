@@ -142,6 +142,23 @@ export async function POST(req: NextRequest) {
     .from("lessons")
     .insert({ chapter_id: chapterId, content: lesson, validated });
   if (insertError) {
+    // гонка двух вкладок: параллельная генерация успела первой (unique
+    // по chapter_id) — отдаём её урок вместо «duplicate key»
+    if (insertError.code === "23505") {
+      const { data: winner } = await supabase
+        .from("lessons")
+        .select("content, validated")
+        .eq("chapter_id", chapterId)
+        .maybeSingle();
+      if (winner) {
+        return NextResponse.json({
+          lesson: winner.content,
+          validated: winner.validated,
+          cached: true,
+          chapter: chapterInfo,
+        });
+      }
+    }
     return NextResponse.json({ error: insertError.message }, { status: 500 });
   }
 
