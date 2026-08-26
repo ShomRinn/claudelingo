@@ -145,6 +145,42 @@ export default function VocabPage() {
   const [typedInput, setTypedInput] = useState("");
   const [typedVerdict, setTypedVerdict] = useState<TypedVerdict | null>(null);
 
+  // батч заполнения морфологии (шаг 39)
+  type MorphFill =
+    | { phase: "idle"; pending: { id: number; lemma: string }[] }
+    | { phase: "running"; total: number; done: number; failed: string[] }
+    | { phase: "finished"; total: number; failed: string[] };
+  const [morph, setMorph] = useState<MorphFill>({ phase: "idle", pending: [] });
+
+  const morphLoaded = useRef(false);
+  useEffect(() => {
+    if (morphLoaded.current) return;
+    morphLoaded.current = true;
+    void (async () => {
+      const res = await fetch("/api/morph").catch(() => null);
+      if (!res?.ok) return;
+      const body = await res.json();
+      setMorph({ phase: "idle", pending: body.pending ?? [] });
+    })();
+  }, []);
+
+  async function fillForms() {
+    if (morph.phase !== "idle" || morph.pending.length === 0) return;
+    const pending = morph.pending;
+    const failed: string[] = [];
+    setMorph({ phase: "running", total: pending.length, done: 0, failed: [] });
+    for (let i = 0; i < pending.length; i++) {
+      const res = await fetch("/api/morph", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ wordId: pending[i].id }),
+      }).catch(() => null);
+      if (!res?.ok) failed.push(pending[i].lemma);
+      setMorph({ phase: "running", total: pending.length, done: i + 1, failed: [...failed] });
+    }
+    setMorph({ phase: "finished", total: pending.length, failed });
+  }
+
   const direction: Direction = answeredCount % 2 === 0 ? "lt_ru" : "ru_lt";
 
   // автоозвучка литовской стороны (лицевая сторона flip-карточки),
@@ -300,6 +336,45 @@ export default function VocabPage() {
             </span>
           )}
         </div>
+
+        {morph.phase === "idle" && morph.pending.length > 0 && (
+          <div className="mt-4 flex items-center justify-between gap-3 rounded-xl bg-surface p-4 shadow-sm">
+            <p className="text-sm text-foreground/70">
+              У {morph.pending.length} слов не заполнены формы склонения и спряжения.
+            </p>
+            <button
+              type="button"
+              onClick={() => void fillForms()}
+              className="shrink-0 rounded-lg bg-accent px-4 py-2 text-sm font-medium whitespace-nowrap text-white"
+            >
+              Заполнить формы
+            </button>
+          </div>
+        )}
+        {morph.phase === "running" && (
+          <div className="mt-4 rounded-xl bg-surface p-4 shadow-sm">
+            <p className="text-sm text-foreground/70">
+              Заполняю формы: {morph.done} из {morph.total}
+              {morph.failed.length > 0 && ` · не вышло: ${morph.failed.length}`}… Можно
+              заниматься — это идёт в фоне.
+            </p>
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-foreground/10">
+              <div
+                className="h-full rounded-full bg-accent transition-all"
+                style={{ width: `${(morph.done / morph.total) * 100}%` }}
+              />
+            </div>
+          </div>
+        )}
+        {morph.phase === "finished" && (
+          <div className="mt-4 rounded-xl bg-surface p-4 shadow-sm">
+            <p className="text-sm text-foreground/70">
+              Формы заполнены: {morph.total - morph.failed.length} из {morph.total}.
+              {morph.failed.length > 0 &&
+                ` Не подтвердились: ${morph.failed.join(", ")} — попробуй позже.`}
+            </p>
+          </div>
+        )}
 
         {state.phase === "loading" && (
           <div className="mt-6">
