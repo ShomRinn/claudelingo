@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { after } from "next/server";
 import { getSupabase } from "@/lib/supabase";
+import { pregenerateLessonAudio } from "@/lib/tts";
 import { complete } from "@/lib/llm";
 import { MAX_TOKENS, MODELS } from "@/lib/config";
 import { extractJson } from "@/lib/analyze";
@@ -196,6 +198,13 @@ export async function POST(req: NextRequest) {
       { status: 500 },
     );
   }
+
+  // предгенерация озвучки: не блокирует ответ (выполняется после него)
+  const lemmas = lesson.vocab.map((v) => v.lt);
+  const phrases = lesson.exercises
+    .filter((e) => e.type === "assemble")
+    .map((e) => e.lt);
+  after(() => pregenerateLessonAudio(lemmas, phrases));
 
   return NextResponse.json({ lesson, validated, cached: false, chapter: chapterInfo });
 }
