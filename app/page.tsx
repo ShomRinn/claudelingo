@@ -213,6 +213,7 @@ export default function Home() {
                 { href: "/endings", label: "Окончания" },
                 { href: "/drill", label: "Дрилл" },
                 { href: "/transform", label: "Трансформации" },
+                { href: "/cloze", label: "Предлоги" },
               ].map(({ href, label }) => (
                 <Link
                   key={href}
