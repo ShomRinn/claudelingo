@@ -210,6 +210,7 @@ export default function Home() {
                 { href: "/shadowing", label: "Вслух" },
                 { href: "/listening", label: "Аудирование" },
                 { href: "/forms", label: "Формы" },
+                { href: "/endings", label: "Окончания" },
               ].map(({ href, label }) => (
                 <Link
                   key={href}

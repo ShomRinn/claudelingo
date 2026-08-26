@@ -71,6 +71,13 @@ function verbQuestion(lemma: string, ru: string, key: VerbFormKey): string {
   return `${PERSON_PRONOUNS[person]} ${TENSE_HINTS[tense]} ___ .  ·  ${lemma} (${ru})`;
 }
 
+/** Вопрос-рамка для любой клетки парадигмы (общий для choice и ending-input). */
+export function formQuestion(lemma: string, ru: string, targetKey: string): string {
+  return VERB_FORM_KEYS.includes(targetKey as VerbFormKey)
+    ? verbQuestion(lemma, ru, targetKey as VerbFormKey)
+    : nounQuestion(lemma, ru, targetKey as NounFormKey);
+}
+
 /** Ключи, по которым у слова можно строить упражнение. */
 export function usableKeys(word: FormWord): string[] {
   const m = word.morphology;
