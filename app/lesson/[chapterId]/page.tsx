@@ -71,7 +71,21 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
     state.phase === "ready" ? state.data.lesson.exercises : [];
 
   function finishExercise(wasCorrect: boolean) {
-    if (wasCorrect) setCorrectCount((n) => n + 1);
+    if (wasCorrect) {
+      setCorrectCount((n) => n + 1);
+    } else {
+      const exercise = exercises[exerciseIndex];
+      // промах — в очередь ошибок; fire-and-forget
+      void fetch("/api/mistake", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "other",
+          source: exercise.type === "choice" ? "lesson-choice" : "lesson-assemble",
+          payload: exercise,
+        }),
+      }).catch(() => null);
+    }
     if (exerciseIndex + 1 >= exercises.length) {
       setMode("finished");
     } else {

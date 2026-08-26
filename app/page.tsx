@@ -43,11 +43,13 @@ export default function Home() {
   const [flow, setFlow] = useState<Flow>({ phase: "idle" });
   const [addingBook, setAddingBook] = useState(false);
   const [dueCount, setDueCount] = useState(0);
+  const [mistakeCount, setMistakeCount] = useState(0);
 
   const reload = useCallback(async () => {
-    const [programRes, vocabRes] = await Promise.all([
+    const [programRes, vocabRes, mistakesRes] = await Promise.all([
       fetch("/api/program").catch(() => null),
       fetch("/api/vocab?due=1").catch(() => null),
+      fetch("/api/mistake").catch(() => null),
     ]);
     if (programRes?.ok) {
       const body = await programRes.json();
@@ -56,6 +58,10 @@ export default function Home() {
     if (vocabRes?.ok) {
       const body = await vocabRes.json();
       setDueCount(body.stats?.due ?? 0);
+    }
+    if (mistakesRes?.ok) {
+      const body = await mistakesRes.json();
+      setMistakeCount(body.mistakes?.length ?? 0);
     }
     setLoaded(true);
   }, []);
@@ -162,14 +168,24 @@ export default function Home() {
                 : "Начнём с учебника"}
             </h1>
           </div>
-          {dueCount > 0 && (
-            <Link
-              href="/vocab"
-              className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-white shadow-sm"
-            >
-              Слова · {dueCount}
-            </Link>
-          )}
+          <div className="flex gap-2">
+            {mistakeCount > 0 && (
+              <Link
+                href="/mistakes"
+                className="rounded-full bg-danger px-4 py-2 text-sm font-medium text-white shadow-sm"
+              >
+                Ошибки · {mistakeCount}
+              </Link>
+            )}
+            {dueCount > 0 && (
+              <Link
+                href="/vocab"
+                className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-white shadow-sm"
+              >
+                Слова · {dueCount}
+              </Link>
+            )}
+          </div>
         </header>
 
         {!loaded && <Spinner text="Загружаю программу…" />}

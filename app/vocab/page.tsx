@@ -77,6 +77,19 @@ export default function VocabPage() {
       setState({ phase: "error", message: "Не удалось сохранить ответ. Обнови страницу." });
       return;
     }
+    if (rating === "again") {
+      // промах — в очередь ошибок; не блокируем сессию
+      void fetch("/api/mistake", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          wordId: word.id,
+          kind: "lexical",
+          source: "flashcard",
+          payload: { lemma: word.lemma, ru: word.ru, example: word.example },
+        }),
+      }).catch(() => null);
+    }
     // fade: гасим карточку, меняем, проявляем следующую;
     // «Снова» возвращает карточку в очередь этой же сессии (lib/session)
     setFading(true);
