@@ -197,6 +197,16 @@ export default function Home() {
           </div>
         </header>
 
+        {loaded && !busy && !addingBook && program && program.chapters.length > 0 && (
+          <Link
+            href="/daily"
+            className="-mt-4 mb-4 flex items-center justify-between rounded-2xl bg-accent px-5 py-4 font-medium text-white shadow-sm transition-transform hover:scale-[1.01]"
+          >
+            <span>⚡ Тренировка дня</span>
+            <span className="text-sm opacity-80">микс повторов, ошибок и дриллов →</span>
+          </Link>
+        )}
+
         {loaded &&
           !busy &&
           !addingBook &&

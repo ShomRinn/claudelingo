@@ -1,0 +1,541 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import ChoiceExercise from "@/components/ChoiceExercise";
+import Confetti from "@/components/Confetti";
+import InputTask from "@/components/InputTask";
+import Mascot from "@/components/Mascot";
+import Spinner from "@/components/Spinner";
+import WhyButton from "@/components/WhyButton";
+import { buildDailySession, type DailyItem, type DailyWord } from "@/lib/daily";
+import { loadModeHistory, saveModeHistory } from "@/lib/modeScheduler";
+import { checkEnding } from "@/lib/morph/ending";
+import { checkTransformAnswer } from "@/lib/morph/transform";
+import { checkClozeAnswer } from "@/lib/morph/cloze";
+import { checkLtAnswer, checkRuAnswer, verdictToRating } from "@/lib/typedReview";
+import type { SrsRating } from "@/lib/srs";
+import type { MistakeLike } from "@/lib/mistakeRouting";
+import {
+  DEFAULT_SETTINGS,
+  loadSettings,
+  saveSettings,
+  type ClientSettings,
+} from "@/lib/clientSettings";
+
+type State =
+  | { phase: "loading" }
+  | { phase: "error"; message: string }
+  | { phase: "ready"; items: DailyItem[]; dictionary: string[] };
+
+const RATING_BUTTONS: { rating: SrsRating; label: string; classes: string }[] = [
+  { rating: "again", label: "Снова", classes: "border-danger text-danger" },
+  { rating: "hard", label: "Трудно", classes: "border-accent text-accent" },
+  { rating: "good", label: "Хорошо", classes: "border-success text-success" },
+  { rating: "easy", label: "Легко", classes: "border-foreground/40 text-foreground/70" },
+];
+
+export default function DailyPage() {
+  const [state, setState] = useState<State>({ phase: "loading" });
+  const [settings, setSettings] = useState<ClientSettings>(DEFAULT_SETTINGS);
+  const [index, setIndex] = useState(0);
+  const [correctCount, setCorrectCount] = useState(0);
+  const [revealed, setRevealed] = useState(false);
+  const busyRef = useRef(false);
+
+  useEffect(() => {
+    // localStorage — только на клиенте
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSettings(loadSettings());
+  }, []);
+
+  function updateSettings(patch: Partial<ClientSettings>) {
+    setSettings((prev) => {
+      const next = { ...prev, ...patch };
+      saveSettings(next);
+      return next;
+    });
+  }
+
+  const load = useCallback(async (size: number) => {
+    setState({ phase: "loading" });
+    const res = await fetch("/api/daily").catch(() => null);
+    if (!res?.ok) {
+      setState({ phase: "error", message: "Не удалось собрать тренировку дня." });
+      return;
+    }
+    const body = await res.json();
+    const items = buildDailySession({
+      dueWords: body.dueWords as DailyWord[],
+      mistakes: body.mistakes as MistakeLike[],
+      sessionSize: size,
+      modeHistory: loadModeHistory(),
+    });
+    setState({ phase: "ready", items, dictionary: body.dictionary ?? [] });
+    setIndex(0);
+    setCorrectCount(0);
+    setRevealed(false);
+  }, []);
+
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    void load(loadSettings().dailySize);
+  }, [load]);
+
+  const items = state.phase === "ready" ? state.items : [];
+  const item = index < items.length ? items[index] : null;
+  const done = state.phase === "ready" && items.length > 0 && index >= items.length;
+  const dictionary = state.phase === "ready" ? state.dictionary : [];
+
+  function advance(ok: boolean | null) {
+    if (ok === true) setCorrectCount((n) => n + 1);
+    setIndex((i) => i + 1);
+    setRevealed(false);
+    busyRef.current = false;
+  }
+
+  /** Финальный показ слова → FSRS с настроенным retention. */
+  async function submitWordRating(word: DailyWord, final: boolean, rating: SrsRating) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    if (final) {
+      await fetch("/api/review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          wordId: word.id,
+          rating,
+          direction: "lt_ru",
+          desiredRetention: settings.desiredRetention,
+        }),
+      }).catch(() => null);
+    }
+    if (item?.kind === "word" && !item.show.mode && item.show.schedMode) {
+      const history = loadModeHistory();
+      history[word.id] = item.show.schedMode;
+      saveModeHistory(history);
+    }
+    advance(rating !== "again");
+  }
+
+  async function resolveMistake(mistake: MistakeLike, ok: boolean) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    if (ok) {
+      await fetch("/api/mistake/clear", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: mistake.id }),
+      }).catch(() => null);
+    }
+    advance(ok);
+  }
+
+  function grammarWrong(payload: Record<string, unknown>, wordId: number | null) {
+    void fetch("/api/mistake", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ wordId, kind: "morph", source: "daily", payload }),
+    }).catch(() => null);
+  }
+
+  function renderItem(current: DailyItem) {
+    switch (current.kind) {
+      case "word": {
+        const { show } = current;
+        const w = show.word;
+        const kind =
+          show.mode === "typed"
+            ? "ru-lt"
+            : show.mode === "dictation"
+              ? "dictation"
+              : show.mode === "flip"
+                ? "flip"
+                : (show.schedMode ?? "flip");
+        if (kind === "flip" || kind === "cloze") {
+          return (
+            <div className="text-center">
+              {show.mode && (
+                <p className="mb-2 text-xs font-medium tracking-wide text-accent uppercase">
+                  Новое слово · показ {(show.stage ?? 0) + 1} из 3
+                </p>
+              )}
+              <p className="text-sm text-foreground/50">вспомни перевод</p>
+              <p className="mt-3 font-heading text-4xl font-semibold">{w.lemma}</p>
+              {revealed ? (
+                <>
+                  <p className="mt-3 font-heading text-2xl">{w.ru}</p>
+                  {w.example && (
+                    <p className="mt-2 text-sm text-foreground/60 italic">{w.example}</p>
+                  )}
+                  <div className="mt-5 grid grid-cols-4 gap-2">
+                    {RATING_BUTTONS.map(({ rating, label, classes }) => (
+                      <button
+                        key={rating}
+                        type="button"
+                        onClick={() => void submitWordRating(w, show.final, rating)}
+                        className={`rounded-xl border bg-surface px-2 py-3 text-sm font-medium ${classes}`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setRevealed(true)}
+                  className="mt-5 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+                >
+                  Показать
+                </button>
+              )}
+            </div>
+          );
+        }
+        if (kind === "ru-lt" || kind === "typed-ru-lt") {
+          return (
+            <InputTask
+              header={show.mode ? `Новое слово · показ ${(show.stage ?? 0) + 1} из 3` : "Впиши по-литовски"}
+              prompt={<p className="font-heading text-3xl font-semibold">{w.ru}</p>}
+              placeholder="žodis…"
+              check={(input) => checkLtAnswer(input, w.lemma, { dictionary })}
+              correctDisplay={w.lemma}
+              onNext={(v) => void submitWordRating(w, show.final, verdictToRating(v))}
+            />
+          );
+        }
+        if (kind === "typed-lt-ru") {
+          return (
+            <InputTask
+              header="Переведи на русский"
+              prompt={<p className="font-heading text-3xl font-semibold">{w.lemma}</p>}
+              audioUrl={w.audioUrl}
+              placeholder="перевод…"
+              check={(input) => checkRuAnswer(input, w.ru)}
+              correctDisplay={w.ru}
+              onNext={(v) => void submitWordRating(w, show.final, verdictToRating(v))}
+            />
+          );
+        }
+        return (
+          <InputTask
+            header={show.mode ? `Новое слово · показ ${(show.stage ?? 0) + 1} из 3 · диктант` : "Диктант"}
+            prompt={<p className="text-4xl">🎧</p>}
+            audioUrl={w.audioUrl}
+            placeholder="ką girdi…"
+            check={(input) => checkLtAnswer(input, w.lemma, { dictionary })}
+            correctDisplay={`${w.lemma} — ${w.ru}`}
+            onNext={(v) => void submitWordRating(w, show.final, verdictToRating(v))}
+          />
+        );
+      }
+      case "mistake": {
+        const m = current.mistake;
+        const front = String(m.payload.lemma ?? m.payload.question ?? "");
+        const back = String(m.payload.ru ?? m.payload.correct ?? "");
+        return (
+          <div className="text-center">
+            <p className="text-sm font-medium tracking-wide text-danger uppercase">
+              Работа над ошибкой
+            </p>
+            <p className="mt-3 font-heading text-2xl font-semibold">{front}</p>
+            {revealed ? (
+              <>
+                <p className="mt-3 text-lg text-foreground/80">{back}</p>
+                <div className="mt-5 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void resolveMistake(m, false)}
+                    className="rounded-xl border border-danger px-4 py-3 font-medium text-danger"
+                  >
+                    Ещё нет
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void resolveMistake(m, true)}
+                    className="rounded-xl border border-success px-4 py-3 font-medium text-success"
+                  >
+                    Вспомнил
+                  </button>
+                </div>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setRevealed(true)}
+                className="mt-5 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+              >
+                Показать ответ
+              </button>
+            )}
+          </div>
+        );
+      }
+      case "form-choice":
+        return (
+          <div>
+            <p className="mb-3 text-center text-sm text-foreground/50">Выбери форму</p>
+            <ChoiceExercise
+              exercise={current.exercise}
+              onNext={(ok) => {
+                if (!ok) {
+                  grammarWrong(
+                    {
+                      lemma: current.exercise.lemma,
+                      targetKey: current.exercise.targetKey,
+                      question: current.exercise.question,
+                      correct: current.exercise.options[current.exercise.correct],
+                    },
+                    current.exercise.wordId,
+                  );
+                }
+                advance(ok);
+              }}
+              explain={
+                <WhyButton
+                  lemma={current.exercise.lemma}
+                  form={current.exercise.options[current.exercise.correct]}
+                  hint={current.exercise.question}
+                />
+              }
+            />
+          </div>
+        );
+      case "ending":
+        return (
+          <InputTask
+            header="Заполни окончание"
+            prompt={<p className="font-heading text-lg">{current.exercise.question}</p>}
+            inputPrefix={current.exercise.stem}
+            check={(input) =>
+              checkEnding(input, current.exercise.ending, current.exercise.paradigmEndings)
+            }
+            correctDisplay={current.exercise.stem + current.exercise.ending}
+            why={{
+              lemma: current.exercise.lemma,
+              form: current.exercise.stem + current.exercise.ending,
+              hint: current.exercise.question,
+            }}
+            onNext={(v) => {
+              if (v === "wrong") {
+                grammarWrong(
+                  {
+                    lemma: current.exercise.lemma,
+                    targetKey: current.exercise.targetKey,
+                    correct: current.exercise.stem + current.exercise.ending,
+                  },
+                  current.exercise.wordId,
+                );
+              }
+              advance(v !== "wrong");
+            }}
+          />
+        );
+      case "transform":
+        return (
+          <InputTask
+            header="Преобразуй форму"
+            prompt={
+              <div>
+                <p className="font-heading text-3xl font-semibold">{current.task.given}</p>
+                <p className="mt-1 text-xs text-foreground/45">{current.task.fromLabel}</p>
+                <p className="mt-3 text-sm">
+                  → <span className="font-medium text-accent">{current.task.toLabel}</span>
+                </p>
+              </div>
+            }
+            placeholder="нужная форма…"
+            check={(input) => checkTransformAnswer(input, current.task)}
+            correctDisplay={current.task.expected}
+            why={{ lemma: current.task.lemma, form: current.task.expected, hint: current.task.toLabel }}
+            onNext={(v) => {
+              if (v === "wrong") {
+                grammarWrong(
+                  {
+                    lemma: current.task.lemma,
+                    targetKey: current.task.toKey,
+                    correct: current.task.expected,
+                  },
+                  current.task.wordId,
+                );
+              }
+              advance(v !== "wrong");
+            }}
+          />
+        );
+      case "cloze":
+        return (
+          <InputTask
+            header={`Управление · ${current.task.template.governor}`}
+            prompt={
+              <div>
+                <p className="font-heading text-2xl font-semibold">{current.task.template.lt}</p>
+                <p className="mt-1 text-sm text-foreground/50">{current.task.template.ru}</p>
+                <p className="mt-3 text-lg">
+                  <span className="font-medium">{current.task.lemma}</span>
+                  <span className="text-foreground/50"> ({current.task.ru})</span>
+                  {current.task.plural && <span className="ml-2 text-sm text-accent">мн. ч.</span>}
+                </p>
+              </div>
+            }
+            placeholder="форма…"
+            check={(input) => checkClozeAnswer(input, current.task)}
+            correctDisplay={current.task.expected}
+            why={{
+              lemma: current.task.lemma,
+              form: current.task.expected,
+              hint: current.task.template.governor,
+            }}
+            onNext={(v) => {
+              if (v === "wrong") {
+                grammarWrong(
+                  {
+                    lemma: current.task.lemma,
+                    targetKey: current.task.targetKey,
+                    correct: current.task.expected,
+                  },
+                  current.task.wordId,
+                );
+              }
+              advance(v !== "wrong");
+            }}
+          />
+        );
+    }
+  }
+
+  return (
+    <main className="flex flex-1 justify-center p-6">
+      <div className="w-full max-w-md">
+        <div className="flex items-center justify-between">
+          <Link href="/" className="text-sm text-foreground/60 hover:text-foreground">
+            ← К программе
+          </Link>
+          {state.phase === "ready" && items.length > 0 && !done && (
+            <span className="text-sm text-foreground/60">
+              {index + 1} / {items.length}
+            </span>
+          )}
+        </div>
+
+        {state.phase === "ready" && items.length > 0 && !done && (
+          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-foreground/10">
+            <div
+              className="h-full rounded-full bg-accent transition-all"
+              style={{ width: `${(index / items.length) * 100}%` }}
+            />
+          </div>
+        )}
+
+        {state.phase === "loading" && (
+          <div className="mt-6">
+            <Spinner text="Собираю тренировку дня…" />
+          </div>
+        )}
+
+        {state.phase === "error" && (
+          <div className="mt-6 rounded-2xl border border-danger/30 bg-danger/5 p-5">
+            <p className="text-sm text-danger">{state.message}</p>
+            <button
+              type="button"
+              onClick={() => void load(settings.dailySize)}
+              className="mt-3 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white"
+            >
+              Попробовать ещё раз
+            </button>
+          </div>
+        )}
+
+        {state.phase === "ready" && items.length === 0 && (
+          <div className="mt-10 rounded-2xl bg-surface p-10 text-center shadow-sm">
+            <div className="flex justify-center">
+              <Mascot mood="cheer" size={110} />
+            </div>
+            <p className="mt-4 font-heading text-2xl font-semibold">На сегодня всё!</p>
+            <p className="mt-2 text-sm text-foreground/60">
+              Ни повторов, ни ошибок. Загляни позже или открой новый урок.
+            </p>
+          </div>
+        )}
+
+        {done && (
+          <div className="relative mt-10 overflow-hidden rounded-2xl bg-surface p-10 text-center shadow-sm">
+            <Confetti />
+            <div className="flex justify-center">
+              <Mascot mood="cheer" size={110} />
+            </div>
+            <p className="mt-2 font-heading text-3xl font-semibold text-success">
+              Тренировка дня готова!
+            </p>
+            <p className="mt-2 text-foreground/70">
+              Зачтено {correctCount} из {items.length}
+            </p>
+            <button
+              type="button"
+              onClick={() => void load(settings.dailySize)}
+              className="mt-6 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+            >
+              Ещё одна сессия
+            </button>
+          </div>
+        )}
+
+        {item && (
+          <div key={index} className="card-enter mt-4 rounded-2xl bg-surface p-6 shadow-sm">
+            {renderItem(item)}
+          </div>
+        )}
+
+        {state.phase === "ready" && (
+          <div className="mt-8 rounded-2xl bg-surface p-4 text-sm shadow-sm">
+            <div className="flex items-center justify-between gap-3">
+              <label htmlFor="retention" className="text-foreground/70">
+                Целевое удержание: {Math.round(settings.desiredRetention * 100)}%
+              </label>
+              <input
+                id="retention"
+                type="range"
+                min={80}
+                max={95}
+                step={1}
+                value={Math.round(settings.desiredRetention * 100)}
+                onChange={(e) =>
+                  updateSettings({ desiredRetention: Number(e.target.value) / 100 })
+                }
+                className="w-40 accent-[var(--color-accent)]"
+              />
+            </div>
+            <div className="mt-3 flex items-center justify-between gap-3">
+              <span className="text-foreground/70">Размер сессии</span>
+              <span className="flex gap-1">
+                {[15, 25, 40].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => {
+                      updateSettings({ dailySize: n });
+                      void load(n);
+                    }}
+                    className={`rounded-full px-3 py-1 text-xs font-medium ${
+                      settings.dailySize === n
+                        ? "bg-accent text-white"
+                        : "bg-foreground/5 text-foreground/60 hover:bg-foreground/10"
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </span>
+            </div>
+            <p className="mt-2 text-xs text-foreground/45">
+              Ниже удержание — реже повторы и длиннее интервалы; выше — наоборот.
+            </p>
+          </div>
+        )}
+      </div>
+    </main>
+  );
+}

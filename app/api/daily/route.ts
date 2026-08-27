@@ -1,0 +1,48 @@
+import { NextResponse } from "next/server";
+import { getSupabase } from "@/lib/supabase";
+import { publicUrl } from "@/lib/storage";
+import type { DailyWord } from "@/lib/daily";
+
+/**
+ * Материалы «Тренировки дня» (шаг 53): due-слова, карточные ошибки и
+ * словарь. Сессию собирает клиент (история режимов — в localStorage).
+ */
+export async function GET() {
+  const supabase = getSupabase();
+  const [{ data: words, error }, { data: mistakes }] = await Promise.all([
+    supabase
+      .from("words")
+      .select("id, lemma, ru, pos, morphology, example, audio_path, state, reps, due_at"),
+    supabase
+      .from("mistakes")
+      .select("id, word_id, kind, source, payload")
+      .is("cleared_at", null)
+      .in("kind", ["lexical", "diacritic", "other"]),
+  ]);
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+
+  const now = Date.now();
+  const dueWords: DailyWord[] = (words ?? [])
+    .filter((w) => new Date(w.due_at).getTime() <= now)
+    .map((w) => ({
+      id: w.id,
+      lemma: w.lemma,
+      ru: w.ru,
+      pos: w.pos,
+      morphology: w.morphology,
+      example: w.example,
+      audioUrl: w.audio_path ? publicUrl("audio", w.audio_path) : null,
+      state: w.state,
+      reps: w.reps,
+    }));
+
+  return NextResponse.json({
+    dueWords,
+    mistakes: mistakes ?? [],
+    dictionary: (words ?? []).flatMap((w) =>
+      w.lemma.split("/").map((part: string) => part.trim()),
+    ),
+  });
+}

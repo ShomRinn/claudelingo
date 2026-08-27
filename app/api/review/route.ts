@@ -8,11 +8,14 @@ export async function POST(req: NextRequest) {
   let wordId = 0;
   let rating: SrsRating | null = null;
   let direction: "lt_ru" | "ru_lt" = "lt_ru";
+  let desiredRetention = 0.9;
   try {
     const body = await req.json();
     wordId = Number(body?.wordId) || 0;
     if (RATINGS.includes(body?.rating)) rating = body.rating;
     if (body?.direction === "ru_lt") direction = "ru_lt";
+    const r = Number(body?.desiredRetention);
+    if (r >= 0.8 && r <= 0.95) desiredRetention = r;
   } catch {
     // 400 ниже
   }
@@ -44,7 +47,7 @@ export async function POST(req: NextRequest) {
     dueAt: new Date(word.due_at),
     lastReview: word.last_review ? new Date(word.last_review) : null,
   };
-  const next = rate(card, rating, now);
+  const next = rate(card, rating, now, desiredRetention);
 
   const { error: updateError } = await supabase
     .from("words")
