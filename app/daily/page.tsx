@@ -8,6 +8,8 @@ import InputTask from "@/components/InputTask";
 import Mascot from "@/components/Mascot";
 import Spinner from "@/components/Spinner";
 import WhyButton from "@/components/WhyButton";
+import MatchGame from "@/components/MatchGame";
+import { pickMatchPairs, type MatchPair } from "@/lib/match";
 import { buildDailySession, type DailyItem, type DailyWord } from "@/lib/daily";
 import { loadModeHistory, saveModeHistory } from "@/lib/modeScheduler";
 import { checkEnding } from "@/lib/morph/ending";
@@ -41,6 +43,9 @@ export default function DailyPage() {
   const [index, setIndex] = useState(0);
   const [correctCount, setCorrectCount] = useState(0);
   const [revealed, setRevealed] = useState(false);
+  // разогрев Match (шаг 54) перед основной сессией
+  const [warmup, setWarmup] = useState<MatchPair[] | null>(null);
+  const [warmupDone, setWarmupDone] = useState(false);
   const busyRef = useRef(false);
 
   useEffect(() => {
@@ -72,6 +77,11 @@ export default function DailyPage() {
       modeHistory: loadModeHistory(),
     });
     setState({ phase: "ready", items, dictionary: body.dictionary ?? [] });
+    const pairs = pickMatchPairs(
+      (body.dueWords as DailyWord[]).map((w) => ({ id: w.id, lemma: w.lemma, ru: w.ru })),
+    );
+    setWarmup(pairs.length === 5 && items.length > 0 ? pairs : null);
+    setWarmupDone(false);
     setIndex(0);
     setCorrectCount(0);
     setRevealed(false);
@@ -483,7 +493,20 @@ export default function DailyPage() {
           </div>
         )}
 
-        {item && (
+        {state.phase === "ready" && warmup && !warmupDone && !done && (
+          <div className="card-enter mt-4 rounded-2xl bg-surface p-6 shadow-sm">
+            <MatchGame pairs={warmup} onDone={() => setWarmupDone(true)} />
+            <button
+              type="button"
+              onClick={() => setWarmupDone(true)}
+              className="mt-4 text-sm text-foreground/60 hover:text-foreground"
+            >
+              Пропустить разогрев →
+            </button>
+          </div>
+        )}
+
+        {item && (!warmup || warmupDone) && (
           <div key={index} className="card-enter mt-4 rounded-2xl bg-surface p-6 shadow-sm">
             {renderItem(item)}
           </div>
