@@ -24,7 +24,7 @@ export default function ProgramPath({ chapters, books, onOpenChapter }: Props) {
 
   return (
     <div>
-      <p className="mb-6 text-sm text-foreground/60">
+      <p className="mb-6 text-sm text-foreground/70">
         Пройдено {done} из {chapters.length}
       </p>
       <ol className="relative ml-4 border-l-2 border-accent/40">
@@ -33,7 +33,7 @@ export default function ProgramPath({ chapters, books, onOpenChapter }: Props) {
             <span
               className={`absolute top-4 -left-[1.35rem] flex h-10 w-10 items-center justify-center rounded-full border-2 font-heading text-sm font-semibold ${
                 chapter.status === "done"
-                  ? "border-accent bg-accent text-white"
+                  ? "border-accent bg-accent text-accent-ink"
                   : "border-accent/50 bg-surface text-foreground/70"
               }`}
               aria-hidden
@@ -46,13 +46,13 @@ export default function ProgramPath({ chapters, books, onOpenChapter }: Props) {
               className="w-full rounded-2xl bg-surface p-5 text-left shadow-sm transition-shadow hover:shadow-md"
             >
               <div className="flex items-start justify-between gap-3">
-                <h3 className="font-heading text-lg font-semibold">{chapter.title}</h3>
+                <h2 className="font-heading text-lg font-semibold">{chapter.title}</h2>
                 <span className="flex shrink-0 gap-1">
                   {(chapter.source_refs ?? []).map((ref) => (
                     <span
                       key={ref.bookId}
                       title={`${books.find((b) => b.id === ref.bookId)?.title ?? "книга"}: ${ref.note}`}
-                      className="rounded-full bg-foreground/5 px-2 py-0.5 text-xs text-foreground/60"
+                      className="rounded-full bg-foreground/5 px-2 py-0.5 text-xs text-foreground/70"
                     >
                       кн. {bookIndex.get(ref.bookId) ?? "?"}
                     </span>
@@ -65,7 +65,7 @@ export default function ProgramPath({ chapters, books, onOpenChapter }: Props) {
                 </p>
               )}
               {chapter.vocab_theme && (
-                <p className="mt-1 text-sm text-foreground/50 italic">
+                <p className="mt-1 text-sm text-foreground/70 italic">
                   {chapter.vocab_theme}
                 </p>
               )}

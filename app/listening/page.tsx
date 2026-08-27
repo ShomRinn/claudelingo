@@ -144,17 +144,17 @@ export default function ListeningPage() {
     <main className="flex flex-1 justify-center p-6">
       <div className="w-full max-w-md">
         <div className="flex items-center justify-between">
-          <Link href="/" className="text-sm text-foreground/60 hover:text-foreground">
+          <Link href="/" className="text-sm text-foreground/70 hover:text-foreground">
             ← К программе
           </Link>
           {dialogue && !finished && (
-            <span className="text-sm text-foreground/60">
+            <span className="text-sm text-foreground/70">
               вопрос {Math.min(questionIndex + 1, dialogue.questions.length)} из{" "}
               {dialogue.questions.length}
             </span>
           )}
         </div>
-        <p className="mt-2 text-xs text-foreground/45">Материал: лексика пройденных глав.</p>
+        <p className="mt-2 text-xs text-foreground/70">Материал: лексика пройденных глав.</p>
 
         {state.phase === "loading" && (
           <div className="mt-6">
@@ -174,7 +174,7 @@ export default function ListeningPage() {
             <button
               type="button"
               onClick={() => void load()}
-              className="mt-3 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white"
+              className="mt-3 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-ink"
             >
               Обновить
             </button>
@@ -187,14 +187,14 @@ export default function ListeningPage() {
               <Mascot mood="idle" size={110} />
             </div>
             <p className="mt-4 font-heading text-2xl font-semibold">Аудирование</p>
-            <p className="mt-2 text-sm text-foreground/60">
+            <p className="mt-2 text-sm text-foreground/70">
               Я сочиню короткий диалог из слов пройденных глав, озвучу его двумя голосами
               и задам вопросы на понимание.
             </p>
             <button
               type="button"
               onClick={() => void generate()}
-              className="mt-6 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+              className="mt-6 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
             >
               Сгенерировать диалог
             </button>
@@ -203,12 +203,12 @@ export default function ListeningPage() {
 
         {dialogue && (
           <div className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm">
-            <p className="text-center text-sm text-foreground/50">Аудирование</p>
+            <p className="text-center text-sm text-foreground/70">Аудирование</p>
             <h1 className="mt-1 text-center font-heading text-2xl font-semibold">
               {dialogue.title}
             </h1>
             {!validated && (
-              <p className="mt-2 text-center text-xs text-foreground/45">
+              <p className="mt-2 text-center text-xs text-foreground/70">
                 ⚠ проверка литовского не прошла полностью — возможны неточности
               </p>
             )}
@@ -218,7 +218,7 @@ export default function ListeningPage() {
                 <button
                   type="button"
                   onClick={() => playFrom(0)}
-                  className="rounded-xl bg-accent px-5 py-3 font-medium text-white"
+                  className="rounded-xl bg-accent px-5 py-3 font-medium text-accent-ink"
                 >
                   ▶ Слушать диалог
                 </button>
@@ -250,7 +250,7 @@ export default function ListeningPage() {
                     playingLine === i ? "bg-accent/15" : "bg-foreground/5 hover:bg-foreground/10"
                   }`}
                 >
-                  <span className="text-xs font-medium text-foreground/50">
+                  <span className="text-xs font-medium text-foreground/70">
                     {line.speaker}
                     {playingLine === i && " · 🔊"}
                   </span>
@@ -258,7 +258,7 @@ export default function ListeningPage() {
                     <span className="block text-sm">
                       {line.lt}{" "}
                       {finished && (
-                        <span className="text-foreground/50">— {line.ru}</span>
+                        <span className="text-foreground/70">— {line.ru}</span>
                       )}
                     </span>
                   ) : (
@@ -301,7 +301,7 @@ export default function ListeningPage() {
                 <button
                   type="button"
                   onClick={() => void generate()}
-                  className="mt-5 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+                  className="mt-5 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
                 >
                   Новый диалог
                 </button>

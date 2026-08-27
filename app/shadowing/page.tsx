@@ -160,16 +160,16 @@ export default function ShadowingPage() {
     <main className="flex flex-1 justify-center p-6">
       <div className="w-full max-w-md">
         <div className="flex items-center justify-between">
-          <Link href="/" className="text-sm text-foreground/60 hover:text-foreground">
+          <Link href="/" className="text-sm text-foreground/70 hover:text-foreground">
             ← К программе
           </Link>
           {state.phase === "ready" && items.length > 0 && !done && (
-            <span className="text-sm text-foreground/60">
+            <span className="text-sm text-foreground/70">
               {index + 1} из {items.length}
             </span>
           )}
         </div>
-        <p className="mt-2 text-xs text-foreground/45">Материал: фразы пройденных глав.</p>
+        <p className="mt-2 text-xs text-foreground/70">Материал: фразы пройденных глав.</p>
 
         {state.phase === "loading" && (
           <div className="mt-6">
@@ -189,7 +189,7 @@ export default function ShadowingPage() {
               <Mascot mood="idle" size={110} />
             </div>
             <p className="mt-4 font-heading text-2xl font-semibold">Пока нечего повторять</p>
-            <p className="mt-2 text-sm text-foreground/60">
+            <p className="mt-2 text-sm text-foreground/70">
               Фразы берутся из пройденных глав. Заверши первую главу — и возвращайся.
             </p>
           </div>
@@ -206,18 +206,18 @@ export default function ShadowingPage() {
             </p>
             <dl className="mt-6 grid grid-cols-3 gap-3 text-center">
               <div>
-                <dt className="text-sm text-foreground/50">получилось</dt>
+                <dt className="text-sm text-foreground/70">получилось</dt>
                 <dd className="font-heading text-2xl font-semibold text-success">{counts.ok}</dd>
               </div>
               <div>
-                <dt className="text-sm text-foreground/50">не очень</dt>
+                <dt className="text-sm text-foreground/70">не очень</dt>
                 <dd className="font-heading text-2xl font-semibold text-accent">
                   {counts.missed}
                 </dd>
               </div>
               <div>
-                <dt className="text-sm text-foreground/50">пропущено</dt>
-                <dd className="font-heading text-2xl font-semibold text-foreground/50">
+                <dt className="text-sm text-foreground/70">пропущено</dt>
+                <dd className="font-heading text-2xl font-semibold text-foreground/70">
                   {counts.skipped}
                 </dd>
               </div>
@@ -229,7 +229,7 @@ export default function ShadowingPage() {
                 started.current = false;
                 void load();
               }}
-              className="mt-8 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+              className="mt-8 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
             >
               Ещё раз
             </button>
@@ -241,9 +241,9 @@ export default function ShadowingPage() {
             key={index}
             className="card-enter mt-4 rounded-2xl bg-surface p-8 text-center shadow-sm"
           >
-            <p className="text-sm text-foreground/50">Повтори вслух за озвучкой</p>
+            <p className="text-sm text-foreground/70">Повтори вслух за озвучкой</p>
             <p className="mt-5 font-heading text-2xl font-semibold">{item.lt}</p>
-            <p className="mt-2 text-sm text-foreground/50">{item.ru}</p>
+            <p className="mt-2 text-sm text-foreground/70">{item.ru}</p>
 
             {audio.phase === "loading" && (
               <div className="mt-6">
@@ -259,7 +259,7 @@ export default function ShadowingPage() {
                 <button
                   type="button"
                   onClick={skip}
-                  className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+                  className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
                 >
                   Следующая →
                 </button>
@@ -298,7 +298,7 @@ export default function ShadowingPage() {
                   </div>
                 )}
                 {mic.phase === "failed" && (
-                  <p className="mt-4 text-sm text-foreground/60">
+                  <p className="mt-4 text-sm text-foreground/70">
                     Не удалось распознать — оцени на слух.
                   </p>
                 )}
@@ -359,7 +359,7 @@ export default function ShadowingPage() {
                 <button
                   type="button"
                   onClick={skip}
-                  className="mt-3 text-sm text-foreground/60 hover:text-foreground"
+                  className="mt-3 text-sm text-foreground/70 hover:text-foreground"
                 >
                   Следующая без оценки →
                 </button>

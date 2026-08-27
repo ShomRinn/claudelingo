@@ -131,7 +131,7 @@ export default function TablePage({ params }: { params: Promise<{ wordId: string
           }`}
         />
         {verdict && verdict !== "correct" && (
-          <span className="mt-0.5 block text-xs text-foreground/60">{morphology[key]}</span>
+          <span className="mt-0.5 block text-xs text-foreground/70">{morphology[key]}</span>
         )}
       </span>
     );
@@ -141,7 +141,7 @@ export default function TablePage({ params }: { params: Promise<{ wordId: string
     <main className="flex flex-1 justify-center p-6">
       <div className="w-full max-w-lg">
         <div className="flex items-center justify-between">
-          <Link href="/vocab" className="text-sm text-foreground/60 hover:text-foreground">
+          <Link href="/vocab" className="text-sm text-foreground/70 hover:text-foreground">
             ← К словам
           </Link>
         </div>
@@ -166,7 +166,7 @@ export default function TablePage({ params }: { params: Promise<{ wordId: string
             <p className="mt-4 font-heading text-2xl font-semibold">
               У «{state.word.lemma}» нет таблицы склонения
             </p>
-            <p className="mt-2 text-sm text-foreground/60">
+            <p className="mt-2 text-sm text-foreground/70">
               Либо это несклоняемое слово, либо формы ещё не заполнены (кнопка «Заполнить
               формы» на странице слов).
             </p>
@@ -175,16 +175,16 @@ export default function TablePage({ params }: { params: Promise<{ wordId: string
 
         {ready && (
           <div className="card-enter mt-4 rounded-2xl bg-surface p-6 shadow-sm">
-            <p className="text-center text-sm text-foreground/50">Таблица склонения</p>
+            <p className="text-center text-sm text-foreground/70">Таблица склонения</p>
             <h1 className="mt-1 text-center font-heading text-3xl font-semibold">
               {ready.word.lemma}
             </h1>
-            <p className="mt-1 text-center text-sm text-foreground/50">{ready.word.ru}</p>
+            <p className="mt-1 text-center text-sm text-foreground/70">{ready.word.ru}</p>
 
             <div className="mt-5 overflow-x-auto">
               <table className="w-full border-separate border-spacing-y-1 text-sm">
                 <thead>
-                  <tr className="text-foreground/50">
+                  <tr className="text-foreground/70">
                     <th className="pr-2 text-left font-normal">падеж</th>
                     <th className="px-2 text-center font-normal">ед. ч.</th>
                     <th className="px-2 text-center font-normal">мн. ч.</th>
@@ -193,7 +193,7 @@ export default function TablePage({ params }: { params: Promise<{ wordId: string
                 <tbody>
                   {CASES.map((caseKey) => (
                     <tr key={caseKey}>
-                      <td className="pr-2 text-xs text-foreground/60">
+                      <td className="pr-2 text-xs text-foreground/70">
                         {CASE_LABELS[caseKey]}
                       </td>
                       <td className="px-2 text-center">{cell(`vns_${caseKey}`)}</td>
@@ -209,7 +209,7 @@ export default function TablePage({ params }: { params: Promise<{ wordId: string
                 type="button"
                 disabled={!allFilled}
                 onClick={check}
-                className="mt-5 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white disabled:opacity-40"
+                className="mt-5 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink disabled:opacity-40"
               >
                 Проверить таблицу
               </button>
@@ -228,7 +228,7 @@ export default function TablePage({ params }: { params: Promise<{ wordId: string
                   .map((k) => (
                     <div key={k} className="mt-1 text-sm text-foreground/70">
                       <span className="font-mono font-medium">{morphology[k]}</span>{" "}
-                      <span className="text-foreground/50">({cellLabel(k)})</span>
+                      <span className="text-foreground/70">({cellLabel(k)})</span>
                       <WhyButton
                         lemma={ready.word.lemma}
                         form={morphology[k]}
@@ -243,7 +243,7 @@ export default function TablePage({ params }: { params: Promise<{ wordId: string
                     started.current = false;
                     void load();
                   }}
-                  className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+                  className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
                 >
                   Ещё раз (новые ячейки)
                 </button>

@@ -272,7 +272,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
             prompt={
               <div>
                 <p className="font-heading text-2xl font-semibold">{item.item.sentence}</p>
-                <p className="mt-1 text-sm text-foreground/50">{item.item.ru}</p>
+                <p className="mt-1 text-sm text-foreground/70">{item.item.ru}</p>
               </div>
             }
             placeholder="слово…"
@@ -284,7 +284,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
       case "form-choice":
         return (
           <div>
-            <p className="mb-3 text-center text-sm text-foreground/50">Выбери форму</p>
+            <p className="mb-3 text-center text-sm text-foreground/70">Выбери форму</p>
             <ChoiceExercise
               exercise={item.exercise}
               onNext={finishExercise}
@@ -323,7 +323,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
             prompt={
               <div>
                 <p className="font-heading text-3xl font-semibold">{item.task.given}</p>
-                <p className="mt-1 text-xs text-foreground/45">{item.task.fromLabel}</p>
+                <p className="mt-1 text-xs text-foreground/70">{item.task.fromLabel}</p>
                 <p className="mt-3 text-sm">
                   → <span className="font-medium text-accent">{item.task.toLabel}</span>
                 </p>
@@ -343,10 +343,10 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
             prompt={
               <div>
                 <p className="font-heading text-2xl font-semibold">{item.task.template.lt}</p>
-                <p className="mt-1 text-sm text-foreground/50">{item.task.template.ru}</p>
+                <p className="mt-1 text-sm text-foreground/70">{item.task.template.ru}</p>
                 <p className="mt-3 text-lg">
                   <span className="font-medium">{item.task.lemma}</span>
-                  <span className="text-foreground/50"> ({item.task.ru})</span>
+                  <span className="text-foreground/70"> ({item.task.ru})</span>
                   {item.task.plural && <span className="ml-2 text-sm text-accent">мн. ч.</span>}
                 </p>
               </div>
@@ -414,12 +414,12 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
               setExerciseIndex(0);
               setCorrectCount(0);
             }}
-            className="text-sm text-foreground/60 hover:text-foreground"
+            className="text-sm text-foreground/70 hover:text-foreground"
           >
             ← К уроку
           </button>
         ) : (
-          <Link href="/" className="text-sm text-foreground/60 hover:text-foreground">
+          <Link href="/" className="text-sm text-foreground/70 hover:text-foreground">
             ← К программе
           </Link>
         )}
@@ -436,7 +436,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
             <button
               type="button"
               onClick={() => void load()}
-              className="mt-3 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white"
+              className="mt-3 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-ink"
             >
               Попробовать ещё раз
             </button>
@@ -457,7 +457,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
               type="button"
               disabled={marking}
               onClick={() => void markDone()}
-              className="mt-8 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white disabled:opacity-40"
+              className="mt-8 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink disabled:opacity-40"
             >
               {marking ? "Отмечаю…" : "Отметить пройденной"}
             </button>
@@ -473,7 +473,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
                 setExerciseIndex(0);
                 setCorrectCount(0);
               }}
-              className="mt-4 text-sm text-foreground/60"
+              className="mt-4 text-sm text-foreground/70"
             >
               Вернуться к уроку
             </button>
@@ -489,7 +489,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
                   style={{ width: `${(exerciseIndex / items.length) * 100}%` }}
                 />
               </div>
-              <span className="text-sm text-foreground/60">
+              <span className="text-sm text-foreground/70">
                 {exerciseIndex + 1} / {items.length}
               </span>
             </div>
@@ -509,7 +509,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
                 {state.data.chapter.title}
               </h1>
               {!state.data.validated && (
-                <p className="mt-2 text-sm text-foreground/50">
+                <p className="mt-2 text-sm text-foreground/70">
                   Урок не прошёл автопроверку литовского — возможны неточности.
                 </p>
               )}
@@ -538,7 +538,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
                       </span>
                       <span className="text-foreground/70">{word.ru}</span>
                     </div>
-                    <p className="mt-1 text-sm text-foreground/60 italic">
+                    <p className="mt-1 text-sm text-foreground/70 italic">
                       {word.example}
                     </p>
                   </li>
@@ -550,7 +550,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
               type="button"
               onClick={() => void startPractice()}
               disabled={practiceLoading}
-              className="mt-8 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white disabled:opacity-40"
+              className="mt-8 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink disabled:opacity-40"
             >
               {practiceLoading ? "Собираю практику…" : "К практике"}
             </button>

@@ -172,13 +172,13 @@ export default function DailyPage() {
                   Новое слово · показ {(show.stage ?? 0) + 1} из 3
                 </p>
               )}
-              <p className="text-sm text-foreground/50">вспомни перевод</p>
+              <p className="text-sm text-foreground/70">вспомни перевод</p>
               <p className="mt-3 font-heading text-4xl font-semibold">{w.lemma}</p>
               {revealed ? (
                 <>
                   <p className="mt-3 font-heading text-2xl">{w.ru}</p>
                   {w.example && (
-                    <p className="mt-2 text-sm text-foreground/60 italic">{w.example}</p>
+                    <p className="mt-2 text-sm text-foreground/70 italic">{w.example}</p>
                   )}
                   <div className="mt-5 grid grid-cols-4 gap-2">
                     {RATING_BUTTONS.map(({ rating, label, classes }) => (
@@ -197,7 +197,7 @@ export default function DailyPage() {
                 <button
                   type="button"
                   onClick={() => setRevealed(true)}
-                  className="mt-5 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+                  className="mt-5 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
                 >
                   Показать
                 </button>
@@ -276,7 +276,7 @@ export default function DailyPage() {
               <button
                 type="button"
                 onClick={() => setRevealed(true)}
-                className="mt-5 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+                className="mt-5 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
               >
                 Показать ответ
               </button>
@@ -287,7 +287,7 @@ export default function DailyPage() {
       case "form-choice":
         return (
           <div>
-            <p className="mb-3 text-center text-sm text-foreground/50">Выбери форму</p>
+            <p className="mb-3 text-center text-sm text-foreground/70">Выбери форму</p>
             <ChoiceExercise
               exercise={current.exercise}
               onNext={(ok) => {
@@ -351,7 +351,7 @@ export default function DailyPage() {
             prompt={
               <div>
                 <p className="font-heading text-3xl font-semibold">{current.task.given}</p>
-                <p className="mt-1 text-xs text-foreground/45">{current.task.fromLabel}</p>
+                <p className="mt-1 text-xs text-foreground/70">{current.task.fromLabel}</p>
                 <p className="mt-3 text-sm">
                   → <span className="font-medium text-accent">{current.task.toLabel}</span>
                 </p>
@@ -383,10 +383,10 @@ export default function DailyPage() {
             prompt={
               <div>
                 <p className="font-heading text-2xl font-semibold">{current.task.template.lt}</p>
-                <p className="mt-1 text-sm text-foreground/50">{current.task.template.ru}</p>
+                <p className="mt-1 text-sm text-foreground/70">{current.task.template.ru}</p>
                 <p className="mt-3 text-lg">
                   <span className="font-medium">{current.task.lemma}</span>
-                  <span className="text-foreground/50"> ({current.task.ru})</span>
+                  <span className="text-foreground/70"> ({current.task.ru})</span>
                   {current.task.plural && <span className="ml-2 text-sm text-accent">мн. ч.</span>}
                 </p>
               </div>
@@ -421,11 +421,11 @@ export default function DailyPage() {
     <main className="flex flex-1 justify-center p-6">
       <div className="w-full max-w-md">
         <div className="flex items-center justify-between">
-          <Link href="/" className="text-sm text-foreground/60 hover:text-foreground">
+          <Link href="/" className="text-sm text-foreground/70 hover:text-foreground">
             ← К программе
           </Link>
           {state.phase === "ready" && items.length > 0 && !done && (
-            <span className="text-sm text-foreground/60">
+            <span className="text-sm text-foreground/70">
               {index + 1} / {items.length}
             </span>
           )}
@@ -452,7 +452,7 @@ export default function DailyPage() {
             <button
               type="button"
               onClick={() => void load(settings.dailySize)}
-              className="mt-3 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white"
+              className="mt-3 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-ink"
             >
               Попробовать ещё раз
             </button>
@@ -465,7 +465,7 @@ export default function DailyPage() {
               <Mascot mood="cheer" size={110} />
             </div>
             <p className="mt-4 font-heading text-2xl font-semibold">На сегодня всё!</p>
-            <p className="mt-2 text-sm text-foreground/60">
+            <p className="mt-2 text-sm text-foreground/70">
               Ни повторов, ни ошибок. Загляни позже или открой новый урок.
             </p>
           </div>
@@ -486,7 +486,7 @@ export default function DailyPage() {
             <button
               type="button"
               onClick={() => void load(settings.dailySize)}
-              className="mt-6 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+              className="mt-6 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
             >
               Ещё одна сессия
             </button>
@@ -499,7 +499,7 @@ export default function DailyPage() {
             <button
               type="button"
               onClick={() => setWarmupDone(true)}
-              className="mt-4 text-sm text-foreground/60 hover:text-foreground"
+              className="mt-4 text-sm text-foreground/70 hover:text-foreground"
             >
               Пропустить разогрев →
             </button>
@@ -542,10 +542,10 @@ export default function DailyPage() {
                       updateSettings({ dailySize: n });
                       void load(n);
                     }}
-                    className={`rounded-full px-3 py-1 text-xs font-medium ${
+                    className={`rounded-full px-3.5 py-2 text-xs font-medium ${
                       settings.dailySize === n
-                        ? "bg-accent text-white"
-                        : "bg-foreground/5 text-foreground/60 hover:bg-foreground/10"
+                        ? "bg-accent text-accent-ink"
+                        : "bg-foreground/5 text-foreground/70 hover:bg-foreground/10"
                     }`}
                   >
                     {n}
@@ -553,7 +553,7 @@ export default function DailyPage() {
                 ))}
               </span>
             </div>
-            <p className="mt-2 text-xs text-foreground/45">
+            <p className="mt-2 text-xs text-foreground/70">
               Ниже удержание — реже повторы и длиннее интервалы; выше — наоборот.
             </p>
           </div>

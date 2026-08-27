@@ -99,16 +99,16 @@ export default function WeakPage() {
     <main className="flex flex-1 justify-center p-6">
       <div className="w-full max-w-md">
         <div className="flex items-center justify-between">
-          <Link href="/" className="text-sm text-foreground/60 hover:text-foreground">
+          <Link href="/" className="text-sm text-foreground/70 hover:text-foreground">
             ← К программе
           </Link>
           {words.length > 0 && !done && (
-            <span className="text-sm text-foreground/60">
+            <span className="text-sm text-foreground/70">
               {index + 1} из {words.length}
             </span>
           )}
         </div>
-        <p className="mt-2 text-xs text-foreground/45">
+        <p className="mt-2 text-xs text-foreground/70">
           Материал: недавние ошибки и самые шаткие слова словаря.
         </p>
 
@@ -130,7 +130,7 @@ export default function WeakPage() {
               <Mascot mood="cheer" size={110} />
             </div>
             <p className="mt-4 font-heading text-2xl font-semibold">Слабых мест нет!</p>
-            <p className="mt-2 text-sm text-foreground/60">
+            <p className="mt-2 text-sm text-foreground/70">
               Ошибок не накопилось, слова держатся уверенно. Загляни после занятий.
             </p>
           </div>
@@ -152,7 +152,7 @@ export default function WeakPage() {
                 started.current = false;
                 void load();
               }}
-              className="mt-6 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+              className="mt-6 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
             >
               Ещё раз
             </button>
@@ -185,7 +185,7 @@ export default function WeakPage() {
               <button
                 type="button"
                 onClick={() => setLeechRevealed(true)}
-                className="w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+                className="w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
               >
                 Тренировать
               </button>

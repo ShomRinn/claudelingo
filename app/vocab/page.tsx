@@ -434,12 +434,12 @@ export default function VocabPage() {
     <main className="flex flex-1 justify-center p-6">
       <div className="w-full max-w-md">
         <div className="flex items-center justify-between">
-          <Link href="/" className="text-sm text-foreground/60 hover:text-foreground">
+          <Link href="/" className="text-sm text-foreground/70 hover:text-foreground">
             ← К программе
           </Link>
           {state.phase === "ready" && !isDone(state.session) && (
             <span className="flex items-center gap-3">
-              <span className="text-sm text-foreground/60">
+              <span className="text-sm text-foreground/70">
                 на повторение: {remainingCount(state.session)}
               </span>
               <button
@@ -447,7 +447,7 @@ export default function VocabPage() {
                 onClick={() => updateSettings({ autoPlay: !settings.autoPlay })}
                 aria-label={settings.autoPlay ? "Выключить звук" : "Включить звук"}
                 title={settings.autoPlay ? "Автоозвучка включена" : "Автоозвучка выключена"}
-                className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors ${
+                className={`flex h-11 w-11 items-center justify-center rounded-full transition-colors ${
                   settings.autoPlay
                     ? "bg-accent/15 hover:bg-accent/25"
                     : "bg-foreground/5 hover:bg-foreground/10 opacity-60"
@@ -467,7 +467,7 @@ export default function VocabPage() {
             <button
               type="button"
               onClick={() => void fillForms()}
-              className="shrink-0 rounded-lg bg-accent px-4 py-2 text-sm font-medium whitespace-nowrap text-white"
+              className="shrink-0 rounded-lg bg-accent px-4 py-2 text-sm font-medium whitespace-nowrap text-accent-ink"
             >
               Заполнить формы
             </button>
@@ -514,7 +514,7 @@ export default function VocabPage() {
                 started.current = false;
                 void load();
               }}
-              className="mt-3 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white"
+              className="mt-3 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-ink"
             >
               Попробовать ещё раз
             </button>
@@ -532,19 +532,19 @@ export default function VocabPage() {
             </p>
             <dl className="mt-6 grid grid-cols-3 gap-3 text-center">
               <div>
-                <dt className="text-sm text-foreground/50">всего</dt>
+                <dt className="text-sm text-foreground/70">всего</dt>
                 <dd className="font-heading text-2xl font-semibold">
                   {state.stats.total}
                 </dd>
               </div>
               <div>
-                <dt className="text-sm text-foreground/50">выучено</dt>
+                <dt className="text-sm text-foreground/70">выучено</dt>
                 <dd className="font-heading text-2xl font-semibold text-success">
                   {state.stats.learned}
                 </dd>
               </div>
               <div>
-                <dt className="text-sm text-foreground/50">в работе</dt>
+                <dt className="text-sm text-foreground/70">в работе</dt>
                 <dd className="font-heading text-2xl font-semibold text-accent">
                   {state.stats.inProgress}
                 </dd>
@@ -566,8 +566,8 @@ export default function VocabPage() {
                 key={value}
                 type="button"
                 onClick={() => setMode(value)}
-                className={`flex-1 rounded-full px-4 py-1.5 transition-colors ${
-                  mode === value ? "bg-surface font-medium shadow-sm" : "text-foreground/60"
+                className={`flex-1 rounded-full px-4 py-2.5 transition-colors ${
+                  mode === value ? "bg-surface font-medium shadow-sm" : "text-foreground/70"
                 }`}
               >
                 {label}
@@ -633,7 +633,7 @@ export default function VocabPage() {
                   prompt={
                     <div>
                       <p className="font-heading text-2xl font-semibold">{cloze.sentence}</p>
-                      <p className="mt-1 text-sm text-foreground/50">{cloze.ru}</p>
+                      <p className="mt-1 text-sm text-foreground/70">{cloze.ru}</p>
                     </div>
                   }
                   placeholder="слово…"
@@ -656,7 +656,7 @@ export default function VocabPage() {
             className="card-enter mt-4"
           >
             <div className="rounded-2xl bg-surface p-8 text-center shadow-sm">
-              <p className="text-sm text-foreground/50">
+              <p className="text-sm text-foreground/70">
                 {direction === "lt_ru" ? "напиши перевод по-русски" : "напиши по-литовски"}
               </p>
               <p className="mt-3 font-heading text-3xl font-semibold">
@@ -665,7 +665,7 @@ export default function VocabPage() {
                   : word!.ru}
               </p>
               {settings.productionEffect && typedVerdict === null && (
-                <p className="mt-2 text-xs text-foreground/45">
+                <p className="mt-2 text-xs text-foreground/70">
                   🗣 Произнеси вслух, потом печатай
                 </p>
               )}
@@ -685,7 +685,7 @@ export default function VocabPage() {
                   type="button"
                   disabled={typedInput.trim().length === 0}
                   onClick={checkTypedAnswer}
-                  className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white disabled:opacity-40"
+                  className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink disabled:opacity-40"
                 >
                   Проверить
                 </button>
@@ -721,7 +721,7 @@ export default function VocabPage() {
                       )}
                     </p>
                   )}
-                  <p className="mt-2 text-center text-sm text-foreground/60">
+                  <p className="mt-2 text-center text-sm text-foreground/70">
                     Правильно:{" "}
                     <span className="font-medium text-foreground">
                       {direction === "lt_ru"
@@ -785,7 +785,7 @@ export default function VocabPage() {
                     {word!.ru}
                   </span>
                   {word!.example && (
-                    <span className="mt-3 text-sm text-foreground/60 italic">
+                    <span className="mt-3 text-sm text-foreground/70 italic">
                       {word!.example}
                     </span>
                   )}
@@ -821,7 +821,7 @@ export default function VocabPage() {
         )}
 
         {state.phase === "ready" && (
-          <div className="mt-8 flex justify-center gap-6 text-xs text-foreground/50">
+          <div className="mt-8 flex justify-center gap-6 text-xs text-foreground/70">
             <label className="flex cursor-pointer items-center gap-1.5">
               <input
                 type="checkbox"

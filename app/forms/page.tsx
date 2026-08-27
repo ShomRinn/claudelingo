@@ -71,16 +71,16 @@ export default function FormsPage() {
     <main className="flex flex-1 justify-center p-6">
       <div className="w-full max-w-md">
         <div className="flex items-center justify-between">
-          <Link href="/" className="text-sm text-foreground/60 hover:text-foreground">
+          <Link href="/" className="text-sm text-foreground/70 hover:text-foreground">
             ← К программе
           </Link>
           {state.phase === "ready" && exercises.length > 0 && !done && (
-            <span className="text-sm text-foreground/60">
+            <span className="text-sm text-foreground/70">
               {index + 1} из {exercises.length}
             </span>
           )}
         </div>
-        <p className="mt-2 text-xs text-foreground/45">Материал: весь твой словарь, изучаемые слова — чаще, свежие главы — в приоритете.</p>
+        <p className="mt-2 text-xs text-foreground/70">Материал: весь твой словарь, изучаемые слова — чаще, свежие главы — в приоритете.</p>
 
         {state.phase === "loading" && (
           <div className="mt-6">
@@ -100,13 +100,13 @@ export default function FormsPage() {
               <Mascot mood="idle" size={110} />
             </div>
             <p className="mt-4 font-heading text-2xl font-semibold">Пока не из чего собрать</p>
-            <p className="mt-2 text-sm text-foreground/60">
+            <p className="mt-2 text-sm text-foreground/70">
               Тренировка строится на словах с заполненными формами склонения и спряжения.
               Зайди в «Слова» и нажми «Заполнить формы» — потом возвращайся.
             </p>
             <Link
               href="/vocab"
-              className="mt-6 inline-block rounded-xl bg-accent px-5 py-3 font-medium text-white"
+              className="mt-6 inline-block rounded-xl bg-accent px-5 py-3 font-medium text-accent-ink"
             >
               К словам
             </Link>
@@ -122,7 +122,7 @@ export default function FormsPage() {
             <p className="mt-2 font-heading text-3xl font-semibold text-success">
               {correctCount} из {exercises.length}
             </p>
-            <p className="mt-2 text-sm text-foreground/60">формы выбраны верно</p>
+            <p className="mt-2 text-sm text-foreground/70">формы выбраны верно</p>
             <button
               type="button"
               onClick={() => {
@@ -130,7 +130,7 @@ export default function FormsPage() {
                 started.current = false;
                 void load();
               }}
-              className="mt-8 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+              className="mt-8 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
             >
               Ещё раз
             </button>
@@ -142,7 +142,7 @@ export default function FormsPage() {
             key={index}
             className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm"
           >
-            <p className="mb-4 text-center text-sm text-foreground/50">Выбери форму</p>
+            <p className="mb-4 text-center text-sm text-foreground/70">Выбери форму</p>
             <ChoiceExercise
               key={index}
               exercise={exercise}

@@ -45,7 +45,7 @@ export default function AssembleExercise({ exercise, onNext }: Props) {
   return (
     <div>
       <h2 className="font-heading text-xl font-semibold">{exercise.ru}</h2>
-      <p className="mt-1 text-sm text-foreground/50">Собери фразу по-литовски</p>
+      <p className="mt-1 text-sm text-foreground/70">Собери фразу по-литовски</p>
 
       <div
         className={`mt-4 flex min-h-14 flex-wrap items-center gap-2 rounded-xl border px-3 py-2 ${
@@ -96,7 +96,7 @@ export default function AssembleExercise({ exercise, onNext }: Props) {
         <button
           type="button"
           onClick={() => onNext(correct)}
-          className="mt-6 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+          className="mt-6 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
         >
           Дальше
         </button>
@@ -105,7 +105,7 @@ export default function AssembleExercise({ exercise, onNext }: Props) {
           type="button"
           disabled={answer.length === 0}
           onClick={check}
-          className="mt-6 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white disabled:opacity-40"
+          className="mt-6 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink disabled:opacity-40"
         >
           Проверить
         </button>

@@ -46,7 +46,7 @@ export default function AudioButton({ wordId, text, className = "" }: Props) {
       onClick={(e) => void play(e)}
       aria-label={state === "error" ? "Повторить озвучку" : "Озвучить"}
       title={state === "error" ? "Не удалось — повторить" : "Озвучить"}
-      className={`flex h-9 w-9 items-center justify-center rounded-full bg-foreground/5 text-base transition-colors hover:bg-foreground/10 ${className}`}
+      className={`flex h-11 w-11 items-center justify-center rounded-full bg-foreground/5 text-base transition-colors hover:bg-foreground/10 ${className}`}
     >
       {state === "loading" ? (
         <span className="h-4 w-4 animate-spin rounded-full border-2 border-accent border-t-transparent" />

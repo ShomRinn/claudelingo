@@ -84,7 +84,7 @@ export default function MatchGame({ pairs, onDone }: Props) {
         <p className="text-sm font-medium tracking-wide text-accent uppercase">
           Разогрев · собери пары
         </p>
-        <span className="text-sm text-foreground/50">{elapsed}с</span>
+        <span className="text-sm text-foreground/70">{elapsed}с</span>
       </div>
       <div className="mt-4 grid grid-cols-2 gap-2">
         <div className="space-y-2">

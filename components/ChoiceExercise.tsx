@@ -36,7 +36,7 @@ export default function ChoiceExercise({ exercise, onNext, explain }: Props) {
     if (index === selected) {
       return `${base} border-danger bg-danger/10 text-danger`;
     }
-    return `${base} border-foreground/10 bg-surface text-foreground/50`;
+    return `${base} border-foreground/10 bg-surface text-foreground/70`;
   }
 
   return (
@@ -60,7 +60,7 @@ export default function ChoiceExercise({ exercise, onNext, explain }: Props) {
         <button
           type="button"
           onClick={() => onNext(selected === exercise.correct)}
-          className="mt-6 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+          className="mt-6 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
         >
           Дальше
         </button>
@@ -69,7 +69,7 @@ export default function ChoiceExercise({ exercise, onNext, explain }: Props) {
           type="button"
           disabled={selected === null}
           onClick={() => setChecked(true)}
-          className="mt-6 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white disabled:opacity-40"
+          className="mt-6 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink disabled:opacity-40"
         >
           Проверить
         </button>

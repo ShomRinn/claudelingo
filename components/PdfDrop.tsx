@@ -80,7 +80,7 @@ export default function PdfDrop({ onUploaded, onError }: Props) {
             type="button"
             onClick={() => setLang(value)}
             className={`flex-1 rounded-full px-4 py-2 transition-colors ${
-              lang === value ? "bg-surface font-medium shadow-sm" : "text-foreground/60"
+              lang === value ? "bg-surface font-medium shadow-sm" : "text-foreground/70"
             }`}
           >
             {label}
@@ -118,7 +118,7 @@ export default function PdfDrop({ onUploaded, onError }: Props) {
         ) : (
           <>
             <p className="font-heading text-lg font-semibold">Перетащи PDF учебника</p>
-            <p className="mt-1 text-sm text-foreground/60">или нажми, чтобы выбрать файл</p>
+            <p className="mt-1 text-sm text-foreground/70">или нажми, чтобы выбрать файл</p>
           </>
         )}
       </div>

@@ -40,7 +40,7 @@ export default function LoginPage() {
         </div>
         <div className="relative mt-4 flex justify-center">
           <Mascot mood="idle" size={120} />
-          <span className="absolute top-1 right-4 rounded-2xl rounded-bl-sm bg-accent px-3 py-1.5 font-heading text-sm font-semibold text-white shadow-sm">
+          <span className="absolute top-1 right-4 rounded-2xl rounded-bl-sm bg-accent px-3 py-1.5 font-heading text-sm font-semibold text-accent-ink shadow-sm">
             Labas!
           </span>
         </div>
@@ -61,7 +61,7 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={busy || password.length === 0}
-          className="mt-6 w-full rounded-lg bg-accent px-4 py-3 font-medium text-white transition-opacity disabled:opacity-50"
+          className="mt-6 w-full rounded-lg bg-accent px-4 py-3 font-medium text-accent-ink transition-opacity disabled:opacity-50"
         >
           {busy ? "Проверяю…" : "Войти"}
         </button>

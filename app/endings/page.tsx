@@ -95,16 +95,16 @@ export default function EndingsPage() {
     <main className="flex flex-1 justify-center p-6">
       <div className="w-full max-w-md">
         <div className="flex items-center justify-between">
-          <Link href="/" className="text-sm text-foreground/60 hover:text-foreground">
+          <Link href="/" className="text-sm text-foreground/70 hover:text-foreground">
             ← К программе
           </Link>
           {state.phase === "ready" && exercises.length > 0 && !done && (
-            <span className="text-sm text-foreground/60">
+            <span className="text-sm text-foreground/70">
               {index + 1} из {exercises.length}
             </span>
           )}
         </div>
-        <p className="mt-2 text-xs text-foreground/45">Материал: весь твой словарь, изучаемые слова — чаще, свежие главы — в приоритете.</p>
+        <p className="mt-2 text-xs text-foreground/70">Материал: весь твой словарь, изучаемые слова — чаще, свежие главы — в приоритете.</p>
 
         {state.phase === "loading" && (
           <div className="mt-6">
@@ -124,13 +124,13 @@ export default function EndingsPage() {
               <Mascot mood="idle" size={110} />
             </div>
             <p className="mt-4 font-heading text-2xl font-semibold">Пока не из чего собрать</p>
-            <p className="mt-2 text-sm text-foreground/60">
+            <p className="mt-2 text-sm text-foreground/70">
               Тренировка строится на словах с заполненными формами. Зайди в «Слова» и нажми
               «Заполнить формы» — потом возвращайся.
             </p>
             <Link
               href="/vocab"
-              className="mt-6 inline-block rounded-xl bg-accent px-5 py-3 font-medium text-white"
+              className="mt-6 inline-block rounded-xl bg-accent px-5 py-3 font-medium text-accent-ink"
             >
               К словам
             </Link>
@@ -145,17 +145,17 @@ export default function EndingsPage() {
             </div>
             <dl className="mt-4 grid grid-cols-3 gap-3 text-center">
               <div>
-                <dt className="text-sm text-foreground/50">точно</dt>
+                <dt className="text-sm text-foreground/70">точно</dt>
                 <dd className="font-heading text-2xl font-semibold text-success">
                   {counts.correct}
                 </dd>
               </div>
               <div>
-                <dt className="text-sm text-foreground/50">почти</dt>
+                <dt className="text-sm text-foreground/70">почти</dt>
                 <dd className="font-heading text-2xl font-semibold text-accent">{counts.almost}</dd>
               </div>
               <div>
-                <dt className="text-sm text-foreground/50">мимо</dt>
+                <dt className="text-sm text-foreground/70">мимо</dt>
                 <dd className="font-heading text-2xl font-semibold text-danger">{counts.wrong}</dd>
               </div>
             </dl>
@@ -166,7 +166,7 @@ export default function EndingsPage() {
                 started.current = false;
                 void load();
               }}
-              className="mt-8 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+              className="mt-8 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
             >
               Ещё раз
             </button>
@@ -175,7 +175,7 @@ export default function EndingsPage() {
 
         {exercise && (
           <div key={index} className="card-enter mt-4 rounded-2xl bg-surface p-8 text-center shadow-sm">
-            <p className="text-sm text-foreground/50">Заполни окончание</p>
+            <p className="text-sm text-foreground/70">Заполни окончание</p>
             <p className="mt-4 font-heading text-lg">{exercise.question}</p>
             <div className="mt-5 flex items-baseline justify-center gap-0 font-mono text-2xl">
               <span>{exercise.stem}</span>
@@ -201,7 +201,7 @@ export default function EndingsPage() {
                 type="button"
                 disabled={input.trim().length === 0}
                 onClick={check}
-                className="mt-5 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white disabled:opacity-40"
+                className="mt-5 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink disabled:opacity-40"
               >
                 Проверить
               </button>
@@ -210,7 +210,7 @@ export default function EndingsPage() {
                 <p className={`font-medium ${VERDICT_TEXT[verdict].classes}`}>
                   {VERDICT_TEXT[verdict].text}
                 </p>
-                <p className="mt-2 text-sm text-foreground/60">
+                <p className="mt-2 text-sm text-foreground/70">
                   Правильно:{" "}
                   <span className="font-mono font-medium text-foreground">
                     {exercise.stem}
@@ -227,7 +227,7 @@ export default function EndingsPage() {
                 <button
                   type="button"
                   onClick={next}
-                  className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+                  className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
                 >
                   Дальше
                 </button>

@@ -190,7 +190,7 @@ export default function Home() {
             {dueCount > 0 && (
               <Link
                 href="/vocab"
-                className="rounded-full bg-accent px-4 py-2 text-sm font-medium whitespace-nowrap text-white shadow-sm"
+                className="rounded-full bg-accent px-4 py-2 text-sm font-medium whitespace-nowrap text-accent-ink shadow-sm"
               >
                 Слова · {dueCount}
               </Link>
@@ -202,7 +202,7 @@ export default function Home() {
           <div className="mb-8 space-y-3">
             <Link
               href="/daily"
-              className="flex items-center justify-between gap-3 rounded-2xl bg-accent px-5 py-4 font-medium text-white shadow-sm transition-transform hover:scale-[1.01]"
+              className="flex items-center justify-between gap-3 rounded-2xl bg-accent px-5 py-4 font-medium text-accent-ink shadow-sm transition-transform hover:scale-[1.01]"
             >
               <span className="whitespace-nowrap">⚡ Тренировка дня</span>
               <span className="hidden text-sm opacity-80 sm:inline">
@@ -219,7 +219,7 @@ export default function Home() {
                   className="flex w-full items-center justify-between px-5 py-3.5 font-medium"
                 >
                   <span>Тренировки</span>
-                  <span className="text-sm text-foreground/50">
+                  <span className="text-sm text-foreground/70">
                     13 режимов {trainingsOpen ? "▴" : "▾"}
                   </span>
                 </button>
@@ -279,7 +279,7 @@ export default function Home() {
                       flow.resume!.parts,
                     )
                   }
-                  className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white"
+                  className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-ink"
                 >
                   Продолжить с части {flow.resume.part}
                 </button>
@@ -293,7 +293,7 @@ export default function Home() {
                       fileName: "",
                     })
                   }
-                  className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white"
+                  className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-ink"
                 >
                   Повторить подготовку
                 </button>
@@ -301,7 +301,7 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => setFlow({ phase: "idle" })}
-                className="rounded-lg px-4 py-2 text-sm text-foreground/60"
+                className="rounded-lg px-4 py-2 text-sm text-foreground/70"
               >
                 Закрыть
               </button>
@@ -327,7 +327,7 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => setAddingBook(false)}
-                className="mt-4 text-sm text-foreground/60"
+                className="mt-4 text-sm text-foreground/70"
               >
                 ← Назад к программе
               </button>
@@ -353,7 +353,7 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => void resetProgram()}
-                className="text-sm text-danger/80 hover:text-danger"
+                className="text-sm text-danger hover:underline"
               >
                 Сбросить и загрузить другой PDF
               </button>

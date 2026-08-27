@@ -16,7 +16,7 @@ export default function Logo({ size = "sm" }: Props) {
         <circle cx="30.8" cy="22.7" r="0.8" fill="#FFFFFF" />
       </svg>
       <span className={`font-heading font-bold ${text} leading-none`}>
-        Claude<span className="text-accent">lingo</span>
+        Claude<span className="text-accent-deep">lingo</span>
       </span>
     </span>
   );

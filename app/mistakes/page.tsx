@@ -103,11 +103,11 @@ export default function MistakesPage() {
     <main className="flex flex-1 justify-center p-6">
       <div className="w-full max-w-xl">
         <div className="flex items-center justify-between">
-          <Link href="/" className="text-sm text-foreground/60 hover:text-foreground">
+          <Link href="/" className="text-sm text-foreground/70 hover:text-foreground">
             ← К программе
           </Link>
           {state.phase === "ready" && (
-            <span className="text-sm text-foreground/60">
+            <span className="text-sm text-foreground/70">
               осталось: {remainingCount(state.session)}
             </span>
           )}
@@ -130,7 +130,7 @@ export default function MistakesPage() {
             <p className="text-sm font-medium tracking-wide text-accent uppercase">
               Целевые дриллы
             </p>
-            <p className="mt-1 text-sm text-foreground/60">
+            <p className="mt-1 text-sm text-foreground/70">
               Морфологический промах закрывается дриллом по всей парадигме слова.
             </p>
             <div className="mt-3 space-y-2">
@@ -142,7 +142,7 @@ export default function MistakesPage() {
                 >
                   {t.lemma} — дрилл по парадигме
                   {t.weakCases.length > 0 && (
-                    <span className="text-foreground/50">
+                    <span className="text-foreground/70">
                       {" "}
                       (слабое: {t.weakCases.join(", ")})
                     </span>
@@ -162,7 +162,7 @@ export default function MistakesPage() {
             <p className="mt-2 font-heading text-3xl font-semibold text-success">
               {morphTargets.length > 0 ? "Карточки отработаны!" : "Ошибок нет!"}
             </p>
-            <p className="mt-2 text-foreground/60">
+            <p className="mt-2 text-foreground/70">
               {morphTargets.length > 0
                 ? "Остались целевые дриллы — они выше."
                 : "Все промахи отработаны. Так держать."}

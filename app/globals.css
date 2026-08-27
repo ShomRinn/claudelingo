@@ -8,6 +8,10 @@
   --accent: #dfa31f;
   --success: #3e7c59;
   --danger: #b4483e;
+  /* тёмные «чернила» поверх янтаря: контраст ≥ 8:1 */
+  --accent-ink: #262009;
+  /* янтарь для ТЕКСТА на светлом фоне (контраст ≥ 4:1) */
+  --accent-deep: #9a6a06;
 }
 
 @theme inline {
@@ -17,6 +21,8 @@
   --color-accent: var(--accent);
   --color-success: var(--success);
   --color-danger: var(--danger);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-deep: var(--accent-deep);
   --font-sans: var(--font-inter);
   --font-heading: var(--font-bitter);
 }

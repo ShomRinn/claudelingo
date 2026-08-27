@@ -74,7 +74,7 @@ export default function InputTask({
 
   return (
     <div className="text-center">
-      <p className="text-sm text-foreground/50">{header}</p>
+      <p className="text-sm text-foreground/70">{header}</p>
       <div className="mt-4">{prompt}</div>
       {audioUrl && (
         <button
@@ -112,7 +112,7 @@ export default function InputTask({
           type="button"
           disabled={input.trim().length === 0}
           onClick={submit}
-          className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white disabled:opacity-40"
+          className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink disabled:opacity-40"
         >
           Проверить
         </button>
@@ -148,7 +148,7 @@ export default function InputTask({
               })}
             </p>
           )}
-          <p className="mt-2 text-sm text-foreground/60">
+          <p className="mt-2 text-sm text-foreground/70">
             Правильно:{" "}
             <span className="font-medium text-foreground">{correctDisplay}</span>
           </p>
@@ -158,7 +158,7 @@ export default function InputTask({
           <button
             type="button"
             onClick={() => advance(verdict)}
-            className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+            className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
           >
             Дальше
           </button>

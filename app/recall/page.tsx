@@ -134,12 +134,12 @@ export default function RecallPage() {
     <main className="flex flex-1 justify-center p-6">
       <div className="w-full max-w-md">
         <div className="flex items-center justify-between">
-          <Link href="/" className="text-sm text-foreground/60 hover:text-foreground">
+          <Link href="/" className="text-sm text-foreground/70 hover:text-foreground">
             ← К программе
           </Link>
           {state.phase === "ready" && items.length > 0 && !done && (
             <span className="flex items-center gap-3">
-              <span className="text-sm text-foreground/60">
+              <span className="text-sm text-foreground/70">
                 {index + 1} из {items.length}
               </span>
               <span
@@ -151,10 +151,10 @@ export default function RecallPage() {
                     key={s}
                     type="button"
                     onClick={() => updateSettings({ recallSeconds: s })}
-                    className={`rounded-full px-2 py-1 text-xs font-medium transition-colors ${
+                    className={`rounded-full px-3 py-2 text-xs font-medium transition-colors ${
                       settings.recallSeconds === s
-                        ? "bg-accent text-white"
-                        : "bg-foreground/5 text-foreground/60 hover:bg-foreground/10"
+                        ? "bg-accent text-accent-ink"
+                        : "bg-foreground/5 text-foreground/70 hover:bg-foreground/10"
                     }`}
                   >
                     {s}с
@@ -164,7 +164,7 @@ export default function RecallPage() {
             </span>
           )}
         </div>
-        <p className="mt-2 text-xs text-foreground/45">Материал: фразы пройденных глав.</p>
+        <p className="mt-2 text-xs text-foreground/70">Материал: фразы пройденных глав.</p>
 
         {state.phase === "loading" && (
           <div className="mt-6">
@@ -184,7 +184,7 @@ export default function RecallPage() {
               <Mascot mood="idle" size={110} />
             </div>
             <p className="mt-4 font-heading text-2xl font-semibold">Пока нечего вспоминать</p>
-            <p className="mt-2 text-sm text-foreground/60">
+            <p className="mt-2 text-sm text-foreground/70">
               Фразы берутся из пройденных глав. Заверши первую главу — и возвращайся.
             </p>
           </div>
@@ -201,17 +201,17 @@ export default function RecallPage() {
             </p>
             <dl className="mt-6 grid grid-cols-3 gap-3 text-center">
               <div>
-                <dt className="text-sm text-foreground/50">точно</dt>
+                <dt className="text-sm text-foreground/70">точно</dt>
                 <dd className="font-heading text-2xl font-semibold text-success">
                   {counts.correct}
                 </dd>
               </div>
               <div>
-                <dt className="text-sm text-foreground/50">почти</dt>
+                <dt className="text-sm text-foreground/70">почти</dt>
                 <dd className="font-heading text-2xl font-semibold text-accent">{counts.almost}</dd>
               </div>
               <div>
-                <dt className="text-sm text-foreground/50">мимо</dt>
+                <dt className="text-sm text-foreground/70">мимо</dt>
                 <dd className="font-heading text-2xl font-semibold text-danger">{counts.wrong}</dd>
               </div>
             </dl>
@@ -221,7 +221,7 @@ export default function RecallPage() {
                 setState({ phase: "loading" });
                 void load();
               }}
-              className="mt-8 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+              className="mt-8 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
             >
               Ещё раз
             </button>
@@ -233,9 +233,9 @@ export default function RecallPage() {
             key={`show-${index}`}
             className="card-enter mt-4 rounded-2xl bg-surface p-8 text-center shadow-sm"
           >
-            <p className="text-sm text-foreground/50">Запомни фразу</p>
+            <p className="text-sm text-foreground/70">Запомни фразу</p>
             <p className="mt-6 font-heading text-2xl font-semibold">{item.lt}</p>
-            <p className="mt-2 text-sm text-foreground/50">{item.ru}</p>
+            <p className="mt-2 text-sm text-foreground/70">{item.ru}</p>
             <div className="mt-8 h-1.5 w-full overflow-hidden rounded-full bg-foreground/10">
               <div
                 className="h-full rounded-full bg-accent"
@@ -255,7 +255,7 @@ export default function RecallPage() {
             key={`type-${index}`}
             className="card-enter mt-4 rounded-2xl bg-surface p-8 text-center shadow-sm"
           >
-            <p className="text-sm text-foreground/50">Теперь напиши её по памяти</p>
+            <p className="text-sm text-foreground/70">Теперь напиши её по памяти</p>
             <input
               ref={inputRef}
               type="text"
@@ -276,7 +276,7 @@ export default function RecallPage() {
                 type="button"
                 disabled={input.trim().length === 0}
                 onClick={check}
-                className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white disabled:opacity-40"
+                className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink disabled:opacity-40"
               >
                 Проверить
               </button>
@@ -329,14 +329,14 @@ export default function RecallPage() {
                     );
                   })}
                 </p>
-                <p className="mt-2 text-sm text-foreground/60">
+                <p className="mt-2 text-sm text-foreground/70">
                   Фраза целиком: <span className="font-medium text-foreground">{item.lt}</span>
-                  <span className="text-foreground/50"> — {item.ru}</span>
+                  <span className="text-foreground/70"> — {item.ru}</span>
                 </p>
                 <button
                   type="button"
                   onClick={next}
-                  className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+                  className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
                 >
                   Дальше
                 </button>

@@ -115,16 +115,16 @@ export default function PronouncePage() {
     <main className="flex flex-1 justify-center p-6">
       <div className="w-full max-w-md">
         <div className="flex items-center justify-between">
-          <Link href="/" className="text-sm text-foreground/60 hover:text-foreground">
+          <Link href="/" className="text-sm text-foreground/70 hover:text-foreground">
             ← К программе
           </Link>
           {words.length > 0 && !done && (
-            <span className="text-sm text-foreground/60">
+            <span className="text-sm text-foreground/70">
               {index + 1} из {words.length}
             </span>
           )}
         </div>
-        <p className="mt-2 text-xs text-foreground/45">
+        <p className="mt-2 text-xs text-foreground/70">
           Экспериментально: произношение сверяется распознаванием речи; без микрофона —
           самооценка.
         </p>
@@ -147,7 +147,7 @@ export default function PronouncePage() {
               <Mascot mood="idle" size={110} />
             </div>
             <p className="mt-4 font-heading text-2xl font-semibold">Нет слов с озвучкой</p>
-            <p className="mt-2 text-sm text-foreground/60">
+            <p className="mt-2 text-sm text-foreground/70">
               Озвучка появляется после уроков — открой пару глав и возвращайся.
             </p>
           </div>
@@ -161,11 +161,11 @@ export default function PronouncePage() {
             </div>
             <dl className="mt-4 grid grid-cols-2 gap-3 text-center">
               <div>
-                <dt className="text-sm text-foreground/50">получилось</dt>
+                <dt className="text-sm text-foreground/70">получилось</dt>
                 <dd className="font-heading text-2xl font-semibold text-success">{counts.ok}</dd>
               </div>
               <div>
-                <dt className="text-sm text-foreground/50">ещё разок</dt>
+                <dt className="text-sm text-foreground/70">ещё разок</dt>
                 <dd className="font-heading text-2xl font-semibold text-accent">
                   {counts.missed}
                 </dd>
@@ -178,7 +178,7 @@ export default function PronouncePage() {
                 started.current = false;
                 void load();
               }}
-              className="mt-8 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+              className="mt-8 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
             >
               Ещё раз
             </button>
@@ -187,9 +187,9 @@ export default function PronouncePage() {
 
         {word && (
           <div key={word.id} className="card-enter mt-4 rounded-2xl bg-surface p-8 text-center shadow-sm">
-            <p className="text-sm text-foreground/50">Слушай и повторяй вслух</p>
+            <p className="text-sm text-foreground/70">Слушай и повторяй вслух</p>
             <p className="mt-4 font-heading text-4xl font-semibold">{word.lemma}</p>
-            <p className="mt-1 text-foreground/60">{word.ru}</p>
+            <p className="mt-1 text-foreground/70">{word.ru}</p>
 
             <div className="mt-5 flex items-center justify-center gap-3">
               <button
@@ -207,7 +207,7 @@ export default function PronouncePage() {
                   className={`rounded-xl px-4 py-3 text-sm font-medium transition-colors disabled:opacity-40 ${
                     mic.phase === "recording"
                       ? "animate-pulse bg-danger text-white"
-                      : "bg-accent text-white"
+                      : "bg-accent text-accent-ink"
                   }`}
                 >
                   {mic.phase === "recording" ? "⏹ Стоп" : "🎙 Проверить произношение"}
@@ -226,13 +226,13 @@ export default function PronouncePage() {
                 <p className={`font-medium ${mic.ok ? "text-success" : "text-danger"}`}>
                   {mic.ok ? "Отлично звучит!" : "Расслышал иначе — попробуй ещё"}
                 </p>
-                <p className="mt-1 text-sm text-foreground/60">
+                <p className="mt-1 text-sm text-foreground/70">
                   Услышал: «{mic.transcript}»
                 </p>
                 <button
                   type="button"
                   onClick={() => next(mic.ok)}
-                  className="mt-3 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+                  className="mt-3 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
                 >
                   Дальше
                 </button>
@@ -241,7 +241,7 @@ export default function PronouncePage() {
 
             {(!canRecord || mic.phase === "failed") && mic.phase !== "result" && (
               <div className="mt-5">
-                <p className="text-sm text-foreground/60">
+                <p className="text-sm text-foreground/70">
                   {mic.phase === "failed"
                     ? "Распознавание не сработало — оцени на слух."
                     : "Микрофон недоступен — оцени себя сам."}

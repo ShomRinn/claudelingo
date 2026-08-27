@@ -95,16 +95,16 @@ export default function ClozePage() {
     <main className="flex flex-1 justify-center p-6">
       <div className="w-full max-w-md">
         <div className="flex items-center justify-between">
-          <Link href="/" className="text-sm text-foreground/60 hover:text-foreground">
+          <Link href="/" className="text-sm text-foreground/70 hover:text-foreground">
             ← К программе
           </Link>
           {state.phase === "ready" && tasks.length > 0 && !done && (
-            <span className="text-sm text-foreground/60">
+            <span className="text-sm text-foreground/70">
               {index + 1} из {tasks.length}
             </span>
           )}
         </div>
-        <p className="mt-2 text-xs text-foreground/45">Материал: все существительные твоего словаря.</p>
+        <p className="mt-2 text-xs text-foreground/70">Материал: все существительные твоего словаря.</p>
 
         {state.phase === "loading" && (
           <div className="mt-6">
@@ -124,13 +124,13 @@ export default function ClozePage() {
               <Mascot mood="idle" size={110} />
             </div>
             <p className="mt-4 font-heading text-2xl font-semibold">Пока не из чего собрать</p>
-            <p className="mt-2 text-sm text-foreground/60">
+            <p className="mt-2 text-sm text-foreground/70">
               Нужны существительные с полной парадигмой. Зайди в «Слова» и нажми
               «Заполнить формы».
             </p>
             <Link
               href="/vocab"
-              className="mt-6 inline-block rounded-xl bg-accent px-5 py-3 font-medium text-white"
+              className="mt-6 inline-block rounded-xl bg-accent px-5 py-3 font-medium text-accent-ink"
             >
               К словам
             </Link>
@@ -145,17 +145,17 @@ export default function ClozePage() {
             </div>
             <dl className="mt-4 grid grid-cols-3 gap-3 text-center">
               <div>
-                <dt className="text-sm text-foreground/50">точно</dt>
+                <dt className="text-sm text-foreground/70">точно</dt>
                 <dd className="font-heading text-2xl font-semibold text-success">
                   {counts.correct}
                 </dd>
               </div>
               <div>
-                <dt className="text-sm text-foreground/50">почти</dt>
+                <dt className="text-sm text-foreground/70">почти</dt>
                 <dd className="font-heading text-2xl font-semibold text-accent">{counts.almost}</dd>
               </div>
               <div>
-                <dt className="text-sm text-foreground/50">мимо</dt>
+                <dt className="text-sm text-foreground/70">мимо</dt>
                 <dd className="font-heading text-2xl font-semibold text-danger">{counts.wrong}</dd>
               </div>
             </dl>
@@ -166,7 +166,7 @@ export default function ClozePage() {
                 started.current = false;
                 void load();
               }}
-              className="mt-8 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+              className="mt-8 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
             >
               Ещё раз
             </button>
@@ -175,14 +175,14 @@ export default function ClozePage() {
 
         {task && (
           <div key={index} className="card-enter mt-4 rounded-2xl bg-surface p-8 text-center shadow-sm">
-            <p className="text-sm text-foreground/50">
+            <p className="text-sm text-foreground/70">
               Управление · <span className="font-medium text-accent">{task.template.governor}</span>
             </p>
             <p className="mt-4 font-heading text-2xl font-semibold">{task.template.lt}</p>
-            <p className="mt-1 text-sm text-foreground/50">{task.template.ru}</p>
+            <p className="mt-1 text-sm text-foreground/70">{task.template.ru}</p>
             <p className="mt-5 text-lg">
               <span className="font-medium">{task.lemma}</span>
-              <span className="text-foreground/50"> ({task.ru})</span>
+              <span className="text-foreground/70"> ({task.ru})</span>
               {task.plural && <span className="ml-2 text-sm text-accent">мн. ч.</span>}
             </p>
             <input
@@ -205,7 +205,7 @@ export default function ClozePage() {
                 type="button"
                 disabled={input.trim().length === 0}
                 onClick={check}
-                className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white disabled:opacity-40"
+                className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink disabled:opacity-40"
               >
                 Проверить
               </button>
@@ -241,7 +241,7 @@ export default function ClozePage() {
                     })}
                   </p>
                 )}
-                <p className="mt-2 text-sm text-foreground/60">
+                <p className="mt-2 text-sm text-foreground/70">
                   {task.template.lt.replace("___", task.expected)}
                 </p>
                 {verdict === "wrong" && (
@@ -254,7 +254,7 @@ export default function ClozePage() {
                 <button
                   type="button"
                   onClick={next}
-                  className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+                  className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
                 >
                   Дальше
                 </button>

@@ -92,16 +92,16 @@ export default function MiningPage() {
     <main className="flex flex-1 justify-center p-6">
       <div className="w-full max-w-md">
         <div className="flex items-center justify-between">
-          <Link href="/" className="text-sm text-foreground/60 hover:text-foreground">
+          <Link href="/" className="text-sm text-foreground/70 hover:text-foreground">
             ← К программе
           </Link>
           {cards.length > 0 && !done && (
-            <span className="text-sm text-foreground/60">
+            <span className="text-sm text-foreground/70">
               {index + 1} из {cards.length}
             </span>
           )}
         </div>
-        <p className="mt-2 text-xs text-foreground/45">
+        <p className="mt-2 text-xs text-foreground/70">
           Материал: предложения из учебника, где новое для тебя ровно одно слово.
         </p>
 
@@ -123,7 +123,7 @@ export default function MiningPage() {
               <Mascot mood="idle" size={110} />
             </div>
             <p className="mt-4 font-heading text-2xl font-semibold">Пока ничего не добыто</p>
-            <p className="mt-2 text-sm text-foreground/60">
+            <p className="mt-2 text-sm text-foreground/70">
               Я пройдусь по текстовому слою учебника и найду предложения, где тебе
               незнакомо ровно одно слово.
             </p>
@@ -131,7 +131,7 @@ export default function MiningPage() {
               type="button"
               disabled={mining}
               onClick={() => void mineMore()}
-              className="mt-6 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white disabled:opacity-40"
+              className="mt-6 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink disabled:opacity-40"
             >
               {mining ? "Копаю учебник… это около минуты" : "⛏ Добыть предложения"}
             </button>
@@ -152,7 +152,7 @@ export default function MiningPage() {
               type="button"
               disabled={mining}
               onClick={() => void mineMore()}
-              className="mt-6 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white disabled:opacity-40"
+              className="mt-6 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink disabled:opacity-40"
             >
               {mining ? "Копаю учебник…" : "⛏ Добыть ещё"}
             </button>
@@ -163,7 +163,7 @@ export default function MiningPage() {
                 setIndex(0);
                 setCounts({ ok: 0, wrong: 0 });
               }}
-              className="mt-3 text-sm text-foreground/60"
+              className="mt-3 text-sm text-foreground/70"
             >
               Пройти эти ещё раз
             </button>
@@ -179,7 +179,7 @@ export default function MiningPage() {
                   <p className="font-heading text-2xl font-semibold">
                     {blanked?.sentence ?? card.lt}
                   </p>
-                  <p className="mt-1 text-sm text-foreground/50">{card.ru}</p>
+                  <p className="mt-1 text-sm text-foreground/70">{card.ru}</p>
                 </div>
               }
               placeholder="слово…"

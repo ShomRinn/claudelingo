@@ -72,17 +72,17 @@ export default function StoriesPage() {
     <main className="flex flex-1 justify-center p-6">
       <div className="w-full max-w-xl">
         <div className="flex items-center justify-between">
-          <Link href="/" className="text-sm text-foreground/60 hover:text-foreground">
+          <Link href="/" className="text-sm text-foreground/70 hover:text-foreground">
             ← К программе
           </Link>
           {story && !finished && (
-            <span className="text-sm text-foreground/60">
+            <span className="text-sm text-foreground/70">
               вопрос {Math.min(questionIndex + 1, story.questions.length)} из{" "}
               {story.questions.length}
             </span>
           )}
         </div>
-        <p className="mt-2 text-xs text-foreground/45">
+        <p className="mt-2 text-xs text-foreground/70">
           Материал: история из изученной лексики; перевод абзаца — по тапу.
         </p>
 
@@ -104,7 +104,7 @@ export default function StoriesPage() {
             <button
               type="button"
               onClick={() => void load()}
-              className="mt-3 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white"
+              className="mt-3 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-ink"
             >
               Обновить
             </button>
@@ -117,14 +117,14 @@ export default function StoriesPage() {
               <Mascot mood="idle" size={110} />
             </div>
             <p className="mt-4 font-heading text-2xl font-semibold">Истории</p>
-            <p className="mt-2 text-sm text-foreground/60">
+            <p className="mt-2 text-sm text-foreground/70">
               Короткий текст из уже изученных слов, с переводом по абзацам и вопросами
               на понимание.
             </p>
             <button
               type="button"
               onClick={() => void generate()}
-              className="mt-6 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+              className="mt-6 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
             >
               Сочинить историю
             </button>
@@ -135,7 +135,7 @@ export default function StoriesPage() {
           <div className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm">
             <h1 className="text-center font-heading text-2xl font-semibold">{story.title}</h1>
             {!validated && (
-              <p className="mt-1 text-center text-xs text-foreground/45">
+              <p className="mt-1 text-center text-xs text-foreground/70">
                 ⚠ автопроверка литовского не прошла полностью
               </p>
             )}
@@ -144,7 +144,7 @@ export default function StoriesPage() {
                 <div key={i}>
                   <p className="lesson-theory text-[17px] leading-relaxed">{p.lt}</p>
                   {shownRu.has(i) ? (
-                    <p className="mt-1 text-sm text-foreground/60">{p.ru}</p>
+                    <p className="mt-1 text-sm text-foreground/70">{p.ru}</p>
                   ) : (
                     <button
                       type="button"
@@ -191,7 +191,7 @@ export default function StoriesPage() {
                 <button
                   type="button"
                   onClick={() => void generate()}
-                  className="mt-5 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+                  className="mt-5 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
                 >
                   Новая история
                 </button>

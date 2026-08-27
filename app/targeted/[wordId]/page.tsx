@@ -119,11 +119,11 @@ export default function TargetedPage({
     <main className="flex flex-1 justify-center p-6">
       <div className="w-full max-w-md">
         <div className="flex items-center justify-between">
-          <Link href="/mistakes" className="text-sm text-foreground/60 hover:text-foreground">
+          <Link href="/mistakes" className="text-sm text-foreground/70 hover:text-foreground">
             ← К ошибкам
           </Link>
           {ready && !done && (
-            <span className="text-sm text-foreground/60">
+            <span className="text-sm text-foreground/70">
               {index + 1} из {ready.tasks.length}
             </span>
           )}
@@ -149,7 +149,7 @@ export default function TargetedPage({
             <p className="mt-4 font-heading text-2xl font-semibold">
               У «{state.lemma}» нет полной парадигмы
             </p>
-            <p className="mt-2 text-sm text-foreground/60">
+            <p className="mt-2 text-sm text-foreground/70">
               Заполни формы на странице слов — и дрилл соберётся.
             </p>
           </div>
@@ -166,28 +166,28 @@ export default function TargetedPage({
             </p>
             <dl className="mt-4 grid grid-cols-3 gap-3 text-center">
               <div>
-                <dt className="text-sm text-foreground/50">точно</dt>
+                <dt className="text-sm text-foreground/70">точно</dt>
                 <dd className="font-heading text-2xl font-semibold text-success">
                   {counts.correct}
                 </dd>
               </div>
               <div>
-                <dt className="text-sm text-foreground/50">почти</dt>
+                <dt className="text-sm text-foreground/70">почти</dt>
                 <dd className="font-heading text-2xl font-semibold text-accent">{counts.almost}</dd>
               </div>
               <div>
-                <dt className="text-sm text-foreground/50">мимо</dt>
+                <dt className="text-sm text-foreground/70">мимо</dt>
                 <dd className="font-heading text-2xl font-semibold text-danger">{counts.wrong}</dd>
               </div>
             </dl>
             {mistakeIds.length > 0 && (
-              <p className="mt-3 text-sm text-foreground/60">
+              <p className="mt-3 text-sm text-foreground/70">
                 Породившие дрилл ошибки закрыты.
               </p>
             )}
             <Link
               href="/mistakes"
-              className="mt-6 inline-block w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+              className="mt-6 inline-block w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
             >
               ← К ошибкам
             </Link>
@@ -196,7 +196,7 @@ export default function TargetedPage({
 
         {ready && task && (
           <div key={index} className="card-enter mt-4 rounded-2xl bg-surface p-8 text-center shadow-sm">
-            <p className="text-sm text-foreground/50">
+            <p className="text-sm text-foreground/70">
               Целевой дрилл · {ready.word.lemma}
               {ready.weakCases.length > 0 && (
                 <span className="text-accent">
@@ -206,7 +206,7 @@ export default function TargetedPage({
               )}
             </p>
             <p className="mt-4 font-heading text-3xl font-semibold">{task.given}</p>
-            <p className="mt-1 text-xs text-foreground/45">{task.fromLabel}</p>
+            <p className="mt-1 text-xs text-foreground/70">{task.fromLabel}</p>
             <p className="mt-4 text-sm">
               → <span className="font-medium text-accent">{task.toLabel}</span>
             </p>
@@ -230,7 +230,7 @@ export default function TargetedPage({
                 type="button"
                 disabled={input.trim().length === 0}
                 onClick={check}
-                className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white disabled:opacity-40"
+                className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink disabled:opacity-40"
               >
                 Проверить
               </button>
@@ -266,7 +266,7 @@ export default function TargetedPage({
                     })}
                   </p>
                 )}
-                <p className="mt-2 text-sm text-foreground/60">
+                <p className="mt-2 text-sm text-foreground/70">
                   {task.given} → <span className="font-medium text-foreground">{task.expected}</span>
                 </p>
                 {verdict === "wrong" && (
@@ -279,7 +279,7 @@ export default function TargetedPage({
                 <button
                   type="button"
                   onClick={next}
-                  className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
+                  className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
                 >
                   Дальше
                 </button>
