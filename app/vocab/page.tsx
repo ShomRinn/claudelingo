@@ -10,6 +10,8 @@ import type { SrsRating } from "@/lib/srs";
 import { damerauLevenshtein, diffLetters, type TypedVerdict } from "@/lib/answer";
 import { checkLtAnswer, checkRuAnswer, verdictToRating } from "@/lib/typedReview";
 import InputTask from "@/components/InputTask";
+import { loadModeHistory, pickReviewMode, saveModeHistory, type ReviewMode } from "@/lib/modeScheduler";
+import { blankWord, splitExample } from "@/lib/wordCloze";
 import {
   advanceSession,
   buildGraduatedQueue,
@@ -34,9 +36,10 @@ type VocabWord = {
   audio_url: string | null;
   has_table: boolean;
   state: string;
+  reps: number;
 };
 
-type Show = ShowItem<VocabWord>;
+type Show = ShowItem<VocabWord> & { schedMode?: ReviewMode };
 
 type VocabStats = {
   total: number;
@@ -96,11 +99,38 @@ function persistSession(session: Session<Show> | null) {
   }
 }
 
+/** Пропуск в примере слова — материал для режима cloze (шаг 51). */
+function clozeOf(w: VocabWord): { sentence: string; ru: string; answer: string } | null {
+  if (!w.example) return null;
+  const split = splitExample(w.example);
+  if (!split) return null;
+  const b = blankWord(split.lt, w.lemma);
+  return b ? { sentence: b.sentence, ru: split.ru, answer: b.answer } : null;
+}
+
+/** Планировщик режимов (шаг 51): обычным показам — режим по истории. */
+function scheduleModes(queue: Show[]): Show[] {
+  const history = loadModeHistory();
+  return queue.map((s) =>
+    s.mode
+      ? s
+      : {
+          ...s,
+          schedMode: pickReviewMode({
+            reps: s.word.reps ?? 0,
+            lastMode: history[s.word.id] ?? null,
+            hasAudio: Boolean(s.word.audio_url),
+            hasCloze: clozeOf(s.word) !== null,
+          }),
+        },
+  );
+}
+
 /** Свежая градуированная очередь: новые слова — тройками показов (п.50). */
 function freshQueue(due: VocabWord[]): Session<Show> {
   const fresh = due.filter((w) => w.state === "new");
   const reviews = due.filter((w) => w.state !== "new");
-  return { queue: buildGraduatedQueue(reviews, fresh), relearningIds: [] };
+  return { queue: scheduleModes(buildGraduatedQueue(reviews, fresh)), relearningIds: [] };
 }
 
 function restoreSession(due: VocabWord[]): Session<Show> {
@@ -130,7 +160,7 @@ function restoreSession(due: VocabWord[]): Session<Show> {
         if (restored.length > 0) {
           const showIds = new Set(restored.map((s) => s.id));
           return {
-            queue: [...restored, ...appended],
+            queue: scheduleModes([...restored, ...appended]),
             relearningIds: saved.relearningIds.filter((id) => showIds.has(id)),
           };
         }
@@ -162,7 +192,7 @@ export default function VocabPage() {
   /** карточка была перевёрнута хоть раз — оценки остаются видны */
   const [revealed, setRevealed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState<"flip" | "typed">("flip");
+  const [mode, setMode] = useState<"auto" | "flip" | "typed">("auto");
   const [answeredCount, setAnsweredCount] = useState(0);
   const [settings, setSettings] = useState<ClientSettings>(DEFAULT_SETTINGS);
 
@@ -220,22 +250,48 @@ export default function VocabPage() {
 
   const direction: Direction = answeredCount % 2 === 0 ? "lt_ru" : "ru_lt";
 
-  // текущий показ: градуированный (п.50) диктует режим, обычный — по тумблеру
+  // текущий показ: градуированный (п.50) диктует режим; обычный — планировщик
+  // (шаг 51) в режиме «Авто» или ручной тумблер
   const show = state.phase === "ready" ? currentItem(state.session) : null;
   const word = show?.word ?? null;
-  const effMode: "flip" | "typed" | "dictation" = show?.mode ?? mode;
+  type RenderKind =
+    | "flip"
+    | "manual-typed"
+    | "input-ru-lt"
+    | "input-lt-ru"
+    | "input-dictation"
+    | "input-cloze";
+  const renderKind: RenderKind = (() => {
+    if (show?.mode === "flip") return "flip";
+    if (show?.mode === "typed") return "input-ru-lt";
+    if (show?.mode === "dictation") return "input-dictation";
+    if (mode === "flip") return "flip";
+    if (mode === "typed") return "manual-typed";
+    switch (show?.schedMode ?? "flip") {
+      case "flip":
+        return "flip";
+      case "typed-ru-lt":
+        return "input-ru-lt";
+      case "typed-lt-ru":
+        return "input-lt-ru";
+      case "dictation":
+        return "input-dictation";
+      case "cloze":
+        return "input-cloze";
+    }
+  })();
 
   // автоозвучка литовской стороны (лицевая сторона flip-карточки),
   // только если аудио уже в кэше — генерацию не ждём
   const currentShowId = show?.id ?? null;
   const currentAudioUrl = word?.audio_url ?? null;
   useEffect(() => {
-    if (effMode !== "flip" || !settings.autoPlay || !currentAudioUrl) return;
+    if (renderKind !== "flip" || !settings.autoPlay || !currentAudioUrl) return;
     const audio = new Audio(currentAudioUrl);
     audio.play().catch(() => {
       // браузер блокирует автоплей до первого взаимодействия — молчим
     });
-  }, [currentShowId, currentAudioUrl, effMode, settings.autoPlay]);
+  }, [currentShowId, currentAudioUrl, renderKind, settings.autoPlay]);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/vocab").catch(() => null);
@@ -282,7 +338,10 @@ export default function VocabPage() {
         body: JSON.stringify({
           wordId: w.id,
           rating,
-          direction: effMode === "typed" && direction === "ru_lt" ? "ru_lt" : "lt_ru",
+          direction:
+            renderKind === "input-ru-lt" || (renderKind === "manual-typed" && direction === "ru_lt")
+              ? "ru_lt"
+              : "lt_ru",
         }),
       }).catch(() => null);
       if (!res?.ok) {
@@ -299,15 +358,20 @@ export default function VocabPage() {
         body: JSON.stringify({
           wordId: w.id,
           kind: "lexical",
-          source: effMode === "typed" ? `typed-${direction}` : "flashcard",
+          source: renderKind === "flip" ? "flashcard" : `typed-${direction}`,
           payload: {
             lemma: w.lemma,
             ru: w.ru,
             example: w.example,
-            answered: effMode !== "flip" ? typedInput : undefined,
+            answered: renderKind === "manual-typed" ? typedInput : undefined,
           },
         }),
       }).catch(() => null);
+    }
+    if (!current.mode && current.schedMode) {
+      const history = loadModeHistory();
+      history[w.id] = current.schedMode;
+      saveModeHistory(history);
     }
     // «Снова» возвращает карточку в очередь этой же сессии (lib/session);
     // смена карточки мгновенная — появление анимируется CSS'ом по key
@@ -469,6 +533,7 @@ export default function VocabPage() {
           <div className="mt-4 flex justify-center gap-1 rounded-full bg-foreground/5 p-1 text-sm">
             {(
               [
+                ["auto", "Авто"],
                 ["flip", "Переворот"],
                 ["typed", "Ввод"],
               ] as const
@@ -492,8 +557,8 @@ export default function VocabPage() {
           </p>
         )}
 
-        {show?.mode === "typed" && word && (
-          <div key={`grad-typed-${show.id}-${answeredCount}`} className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm">
+        {(renderKind === "input-ru-lt") && word && (
+          <div key={`grad-typed-${show!.id}-${answeredCount}`} className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm">
             <InputTask
               header="Впиши по-литовски"
               prompt={<p className="font-heading text-3xl font-semibold">{word.ru}</p>}
@@ -505,8 +570,8 @@ export default function VocabPage() {
           </div>
         )}
 
-        {show?.mode === "dictation" && word && (
-          <div key={`grad-dict-${show.id}-${answeredCount}`} className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm">
+        {renderKind === "input-dictation" && word && (
+          <div key={`grad-dict-${show!.id}-${answeredCount}`} className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm">
             <InputTask
               header="Диктант · напиши, что слышишь"
               prompt={<p className="text-4xl">🎧</p>}
@@ -519,7 +584,49 @@ export default function VocabPage() {
           </div>
         )}
 
-        {word && !show?.mode && mode === "typed" && (
+        {renderKind === "input-lt-ru" && word && (
+          <div key={`sched-ltru-${show!.id}-${answeredCount}`} className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm">
+            <InputTask
+              header="Переведи на русский"
+              prompt={<p className="font-heading text-3xl font-semibold">{word.lemma}</p>}
+              audioUrl={settings.autoPlay ? word.audio_url : null}
+              placeholder="перевод…"
+              check={(input) => checkRuAnswer(input, word.ru)}
+              correctDisplay={word.ru}
+              onNext={(v) => void submitRating(verdictToRating(v))}
+            />
+          </div>
+        )}
+
+        {renderKind === "input-cloze" && word && (
+          <div key={`sched-cloze-${show!.id}-${answeredCount}`} className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm">
+            {(() => {
+              const cloze = clozeOf(word);
+              if (!cloze) return null;
+              return (
+                <InputTask
+                  header="Заполни пропуск в примере"
+                  prompt={
+                    <div>
+                      <p className="font-heading text-2xl font-semibold">{cloze.sentence}</p>
+                      <p className="mt-1 text-sm text-foreground/50">{cloze.ru}</p>
+                    </div>
+                  }
+                  placeholder="слово…"
+                  check={(input) =>
+                    checkLtAnswer(input, cloze.answer, {
+                      dictionary: state.phase === "ready" ? state.dictionary : [],
+                    })
+                  }
+                  correctDisplay={cloze.answer}
+                  onNext={(v) => void submitRating(verdictToRating(v))}
+                />
+              );
+            })()}
+          </div>
+        )}
+
+        {word && renderKind === "manual-typed" && (
           <div
             key={`typed-${show!.id}-${answeredCount}`}
             className="card-enter mt-4"
@@ -621,7 +728,7 @@ export default function VocabPage() {
           </div>
         )}
 
-        {word && effMode === "flip" && (
+        {word && renderKind === "flip" && (
           <div
             key={`flip-${show!.id}-${answeredCount}`}
             className="card-enter relative mt-4"

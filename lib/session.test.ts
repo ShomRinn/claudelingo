@@ -8,6 +8,7 @@ import {
   REQUEUE_GAP,
   buildGraduatedQueue,
   GRADUATION_GAPS,
+  NEW_WORDS_PER_SESSION,
 } from "./session";
 
 const items = (n: number) => Array.from({ length: n }, (_, i) => ({ id: i + 1 }));
@@ -110,5 +111,22 @@ describe("buildGraduatedQueue (шаг 50)", () => {
     // обычные показы совместимы с advanceSession
     const session = createSession(queue);
     expect(currentItem(session)!.mode).toBe("flip");
+  });
+});
+
+describe("порция новых слов (шаг 51)", () => {
+  const word = (id: number) => ({ id, lemma: `w${id}` });
+
+  it("новых слов в сессии не больше NEW_WORDS_PER_SESSION", () => {
+    const fresh = Array.from({ length: 40 }, (_, i) => word(i + 1));
+    const queue = buildGraduatedQueue([], fresh);
+    const freshIds = new Set(queue.map((s) => s.word.id));
+    expect(freshIds.size).toBe(NEW_WORDS_PER_SESSION);
+    expect(queue).toHaveLength(NEW_WORDS_PER_SESSION * 3);
+  });
+
+  it("кап настраивается параметром", () => {
+    const fresh = Array.from({ length: 10 }, (_, i) => word(i + 1));
+    expect(buildGraduatedQueue([], fresh, undefined, 5)).toHaveLength(15);
   });
 });

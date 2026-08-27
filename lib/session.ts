@@ -81,6 +81,9 @@ export type GraduationMode = (typeof GRADUATION_MODES)[number];
 /** Зазоры между показами одного слова, в позициях очереди. */
 export const GRADUATION_GAPS = [3, 8, 15] as const;
 
+/** Порция новых слов за сессию (шаг 51): больше — перегруз. */
+export const NEW_WORDS_PER_SESSION = 15;
+
 export type ShowItem<T extends { id: number }> = {
   /** уникальный id ПОКАЗА (слово может показываться трижды) */
   id: number;
@@ -106,6 +109,7 @@ export function buildGraduatedQueue<T extends { id: number }>(
   reviews: T[],
   freshWords: T[],
   gaps: readonly number[] = GRADUATION_GAPS,
+  maxFresh: number = NEW_WORDS_PER_SESSION,
 ): ShowItem<T>[] {
   let queue: ShowItem<T>[] = reviews.map((word) => ({
     id: word.id * 10,
@@ -115,7 +119,7 @@ export function buildGraduatedQueue<T extends { id: number }>(
     final: true,
   }));
 
-  freshWords.forEach((word, wordIndex) => {
+  freshWords.slice(0, maxFresh).forEach((word, wordIndex) => {
     // первые показы новых слов распределяем по началу очереди
     let position = Math.min(wordIndex * 2, queue.length);
     GRADUATION_MODES.forEach((mode, stage) => {
