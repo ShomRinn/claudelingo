@@ -27,6 +27,31 @@
   --font-heading: var(--font-bitter);
 }
 
+
+/* Тёмная тема (шаг 61): переключатель + prefers-color-scheme */
+[data-theme="dark"] {
+  --background: #14181b;
+  --surface: #1e2429;
+  --foreground: #e2e6ea;
+  --accent: #dfa31f;
+  --accent-ink: #262009;
+  --accent-deep: #ecc25b;
+  --success: #5ea981;
+  --danger: #e07b6f;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --background: #14181b;
+    --surface: #1e2429;
+    --foreground: #e2e6ea;
+    --accent: #dfa31f;
+    --accent-ink: #262009;
+    --accent-deep: #ecc25b;
+    --success: #5ea981;
+    --danger: #e07b6f;
+  }
+}
+
 body {
   background: var(--background);
   color: var(--foreground);

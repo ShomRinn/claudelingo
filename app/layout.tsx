@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import { Bitter, Inter } from "next/font/google";
 import "./globals.css";
 
@@ -29,9 +30,17 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="ru"
+      // data-theme ставится скриптом до гидрации — расхождение ожидаемо
+      suppressHydrationWarning
       className={`${bitter.variable} ${inter.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        {/* тема из настроек — до гидрации, чтобы не мигало */}
+        <Script id="theme-init" strategy="beforeInteractive">
+          {"(function(){try{var s=JSON.parse(localStorage.getItem('claudelingo-settings-v1')||'{}');if(s.theme==='dark'||s.theme==='light'){document.documentElement.dataset.theme=s.theme;}}catch(e){}})();"}
+        </Script>
+        {children}
+      </body>
     </html>
   );
 }

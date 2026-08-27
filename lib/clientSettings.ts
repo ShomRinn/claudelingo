@@ -17,6 +17,8 @@ export type ClientSettings = {
   cardDirection: "mixed" | "lt_ru" | "ru_lt";
   /** голос озвучки фраз: george (основной) или sarah */
   ttsVoice: "george" | "sarah";
+  /** тема оформления (шаг 61) */
+  theme: "system" | "light" | "dark";
 };
 
 const KEY = "claudelingo-settings-v1";
@@ -29,6 +31,7 @@ export const DEFAULT_SETTINGS: ClientSettings = {
   dailySize: 25,
   cardDirection: "mixed",
   ttsVoice: "george",
+  theme: "system",
 };
 
 /** Санитизация значения из БД/localStorage: чужие ключи и типы — вон. */
@@ -55,6 +58,7 @@ export function mergeSettings(raw: unknown): ClientSettings {
     out.cardDirection = r.cardDirection;
   }
   if (r.ttsVoice === "george" || r.ttsVoice === "sarah") out.ttsVoice = r.ttsVoice;
+  if (r.theme === "system" || r.theme === "light" || r.theme === "dark") out.theme = r.theme;
   return out;
 }
 

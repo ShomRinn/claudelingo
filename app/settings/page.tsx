@@ -14,6 +14,13 @@ type State =
   | { phase: "error"; message: string }
   | { phase: "ready" };
 
+/** Смена темы на лету — DOM вне React, поэтому отдельной функцией. */
+function applyTheme(theme: ClientSettings["theme"]) {
+  const root = document.documentElement;
+  if (theme === "system") root.removeAttribute("data-theme");
+  else root.setAttribute("data-theme", theme);
+}
+
 export default function SettingsPage() {
   const [state, setState] = useState<State>({ phase: "loading" });
   const [settings, setSettings] = useState<ClientSettings>(DEFAULT_SETTINGS);
@@ -198,6 +205,23 @@ export default function SettingsPage() {
                 {row(
                   "Напоминание «произнеси вслух»",
                   toggle(settings.productionEffect, (v) => patch({ productionEffect: v })),
+                )}
+                {row(
+                  "Тема",
+                  chips(
+                    settings.theme,
+                    [
+                      ["system", "системная"],
+                      ["light", "светлая"],
+                      ["dark", "тёмная"],
+                    ],
+                    (v) => {
+                      patch({ theme: v });
+                      // мгновенное переключение, не дожидаясь «Сохранить»
+                      applyTheme(v);
+                      saveSettings({ ...settings, theme: v });
+                    },
+                  ),
                 )}
               </div>
             </section>
