@@ -215,6 +215,7 @@ export default function Home() {
                 { href: "/transform", label: "Трансформации" },
                 { href: "/cloze", label: "Предлоги" },
                 { href: "/mining", label: "Из учебника" },
+                { href: "/weak", label: "Слабые места" },
               ].map(({ href, label }) => (
                 <Link
                   key={href}
