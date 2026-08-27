@@ -43,6 +43,8 @@ export default function InputTask({
   const [input, setInput] = useState("");
   const [verdict, setVerdict] = useState<TypedVerdict | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  /** двойной Enter/клик на вердикте не должен дважды дёргать onNext */
+  const advancedRef = useRef(false);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -55,9 +57,15 @@ export default function InputTask({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  function advance(v: TypedVerdict) {
+    if (advancedRef.current) return;
+    advancedRef.current = true;
+    onNext(v);
+  }
+
   function submit() {
     if (verdict !== null) {
-      onNext(verdict);
+      advance(verdict);
       return;
     }
     if (input.trim().length === 0) return;
@@ -149,7 +157,7 @@ export default function InputTask({
           )}
           <button
             type="button"
-            onClick={() => onNext(verdict)}
+            onClick={() => advance(verdict)}
             className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white"
           >
             Дальше

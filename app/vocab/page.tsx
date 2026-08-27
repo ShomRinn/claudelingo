@@ -17,6 +17,7 @@ import {
   buildGraduatedQueue,
   currentItem,
   isDone,
+  NEW_WORDS_PER_SESSION,
   remainingCount,
   type Session,
   type ShowItem,
@@ -150,12 +151,18 @@ function restoreSession(due: VocabWord[]): Session<Show> {
             return word ? { id: s.id, word, mode: s.mode, stage: s.stage, final: s.final } : null;
           })
           .filter((s): s is Show => s !== null);
-        // due-слова, которых не было в сохранённой очереди, — в конец
+        // due-слова, которых не было в сохранённой очереди, — в конец;
+        // порция новых слов (п.51) считается вместе с уже восстановленными
         const restoredWordIds = new Set(restored.map((s) => s.word.id));
+        const restoredFresh = new Set(
+          restored.filter((s) => s.mode !== null).map((s) => s.word.id),
+        );
         const leftovers = due.filter((w) => !restoredWordIds.has(w.id));
         const appended = buildGraduatedQueue(
           leftovers.filter((w) => w.state !== "new"),
           leftovers.filter((w) => w.state === "new"),
+          undefined,
+          Math.max(0, NEW_WORDS_PER_SESSION - restoredFresh.size),
         );
         if (restored.length > 0) {
           const showIds = new Set(restored.map((s) => s.id));
@@ -323,11 +330,15 @@ export default function VocabPage() {
     void load();
   }, [load]);
 
+  // setBusy асинхронен — синхронный ref закрывает гонку двойного клика/Enter
+  const busyRef = useRef(false);
+
   async function submitRating(rating: SrsRating) {
-    if (state.phase !== "ready" || busy) return;
+    if (state.phase !== "ready" || busy || busyRef.current) return;
     const current = currentItem(state.session);
     if (!current) return;
     const w = current.word;
+    busyRef.current = true;
     setBusy(true);
     // градуированный промежуточный показ (п.50) в FSRS не пишется —
     // слово уходит в долгую память только с последнего показа тройки
@@ -345,7 +356,9 @@ export default function VocabPage() {
         }),
       }).catch(() => null);
       if (!res?.ok) {
-        setBusy(false);
+        busyRef.current = false;
+        busyRef.current = false;
+    setBusy(false);
         setState({ phase: "error", message: "Не удалось сохранить ответ. Обнови страницу." });
         return;
       }
@@ -492,9 +505,20 @@ export default function VocabPage() {
         )}
 
         {state.phase === "error" && (
-          <p className="mt-6 rounded-2xl border border-danger/30 bg-danger/5 p-5 text-sm text-danger">
-            {state.message}
-          </p>
+          <div className="mt-6 rounded-2xl border border-danger/30 bg-danger/5 p-5">
+            <p className="text-sm text-danger">{state.message}</p>
+            <button
+              type="button"
+              onClick={() => {
+                setState({ phase: "loading" });
+                started.current = false;
+                void load();
+              }}
+              className="mt-3 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white"
+            >
+              Попробовать ещё раз
+            </button>
+          </div>
         )}
 
         {state.phase === "ready" && isDone(state.session) && (

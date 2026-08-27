@@ -123,12 +123,17 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
     dictionary: string[];
   } | null>(null);
   const [practiceLoading, setPracticeLoading] = useState(false);
+  const [practiceError, setPracticeError] = useState(false);
 
   async function startPractice() {
     setPracticeLoading(true);
+    setPracticeError(false);
     const res = await fetch(`/api/lesson/practice?chapterId=${chapterId}`).catch(() => null);
     setPracticeLoading(false);
-    if (!res?.ok) return;
+    if (!res?.ok) {
+      setPracticeError(true);
+      return;
+    }
     const body = await res.json();
     setPractice({ items: body.items ?? [], dictionary: body.dictionary ?? [] });
     setExerciseIndex(0);
@@ -549,6 +554,11 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
             >
               {practiceLoading ? "Собираю практику…" : "К практике"}
             </button>
+            {practiceError && (
+              <p className="mt-2 text-sm text-danger">
+                Не удалось собрать практику. Попробуй ещё раз.
+              </p>
+            )}
             {!(state.data.lesson as LessonContentStored).cloze?.length && (
               <button
                 type="button"
