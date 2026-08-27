@@ -9,6 +9,7 @@ import {
 export async function POST(req: NextRequest) {
   const expected = process.env.APP_PASSWORD;
   if (!expected) {
+    console.error("[api/auth]", "APP_PASSWORD не настроен");
     return NextResponse.json({ error: "APP_PASSWORD не настроен" }, { status: 500 });
   }
 

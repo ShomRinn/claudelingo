@@ -9,7 +9,10 @@ export async function GET() {
     .select("id, title, created_at")
     .limit(1)
     .maybeSingle();
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    console.error("[api/program]", error.message);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
   if (!program) return NextResponse.json({ program: null });
 
   const [{ data: chapters }, { data: books }] = await Promise.all([
@@ -42,7 +45,10 @@ export async function DELETE(req: NextRequest) {
 
   // Каскад БД снесёт books/chapters/lessons; words не трогаем — выученное остаётся
   const { error } = await supabase.from("programs").delete().eq("id", id);
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) {
+    console.error("[api/program]", error.message);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
 
   for (const book of books ?? []) {
     const objects = await listObjects(`${book.id}`).catch(() => [] as string[]);

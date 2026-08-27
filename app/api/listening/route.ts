@@ -40,6 +40,7 @@ export async function GET() {
     .limit(1)
     .maybeSingle();
   if (error) {
+    console.error("[api/listening]", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
   if (!data) return NextResponse.json({ dialogue: null });
@@ -142,6 +143,7 @@ export async function POST() {
       `[listening] диалог: validated=${validated}, регенераций=${result.regenerations}`,
     );
   } catch (e) {
+    console.error("[api/listening]", e instanceof Error ? e.message : "Модель недоступна");
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Модель недоступна" },
       { status: 502 },
@@ -154,6 +156,7 @@ export async function POST() {
     .select("id")
     .single();
   if (insertError) {
+    console.error("[api/listening]", insertError.message);
     return NextResponse.json({ error: insertError.message }, { status: 500 });
   }
 

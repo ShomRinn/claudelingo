@@ -24,6 +24,7 @@ export async function GET() {
     .map((r) => r.error)
     .find(Boolean);
   if (firstError) {
+    console.error("[api/export]", firstError.message);
     return NextResponse.json({ error: firstError.message }, { status: 500 });
   }
 

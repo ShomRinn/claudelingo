@@ -22,6 +22,7 @@ export async function GET() {
     .limit(1)
     .maybeSingle();
   if (error) {
+    console.error("[api/story]", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
   if (!data) return NextResponse.json({ story: null });
@@ -142,6 +143,7 @@ export async function POST() {
       `[story] validated=${validated}, регенераций=${result.regenerations}, слов=${story.paragraphs.map((p) => p.lt).join(" ").split(/\s+/).length}`,
     );
   } catch (e) {
+    console.error("[api/story]", e instanceof Error ? e.message : "Модель недоступна");
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Модель недоступна" },
       { status: 502 },
@@ -154,6 +156,7 @@ export async function POST() {
     .select("id")
     .single();
   if (insertError) {
+    console.error("[api/story]", insertError.message);
     return NextResponse.json({ error: insertError.message }, { status: 500 });
   }
 

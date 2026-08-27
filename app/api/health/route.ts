@@ -6,6 +6,7 @@ export async function GET() {
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) {
+    console.error("[api/health]", "Supabase env не настроен");
     return NextResponse.json({ error: "Supabase env не настроен" }, { status: 500 });
   }
 
@@ -15,6 +16,7 @@ export async function GET() {
   });
 
   if (!res.ok) {
+    console.error("[api/health]", `Supabase ответил ${res.status}`);
     return NextResponse.json(
       { error: `Supabase ответил ${res.status}` },
       { status: 502 },

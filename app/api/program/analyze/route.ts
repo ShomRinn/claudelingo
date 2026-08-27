@@ -108,6 +108,7 @@ export async function POST(req: NextRequest) {
         maxTokens: MAX_TOKENS.analyze,
       });
     } catch (e) {
+      console.error("[api/program/analyze]", `Модель недоступна: ${e instanceof Error ? e.message : e}`);
       return NextResponse.json(
         { error: `Модель недоступна: ${e instanceof Error ? e.message : e}` },
         { status: 502 },
@@ -150,6 +151,7 @@ export async function POST(req: NextRequest) {
       })),
   });
   if (mergeError) {
+    console.error("[api/program/analyze]", mergeError.message);
     return NextResponse.json({ error: mergeError.message }, { status: 500 });
   }
 

@@ -15,6 +15,7 @@ export async function GET(req: NextRequest) {
     supabase.from("mistakes").select("word_id").is("cleared_at", null),
   ]);
   if (error) {
+    console.error("[api/weak]", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 

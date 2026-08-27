@@ -20,6 +20,7 @@ export async function GET() {
       .in("kind", ["lexical", "diacritic", "other"]),
   ]);
   if (error) {
+    console.error("[api/daily]", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 

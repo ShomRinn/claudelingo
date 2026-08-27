@@ -28,6 +28,7 @@ export async function POST(req: NextRequest) {
     .gt("due_at", now)
     .select("id");
   if (error) {
+    console.error("[api/mistake/requeue]", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
   return NextResponse.json({ requeued: (data ?? []).map((w) => w.id) });

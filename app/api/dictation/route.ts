@@ -18,6 +18,7 @@ export async function GET(req: NextRequest) {
     .select("id")
     .eq("status", "done");
   if (error) {
+    console.error("[api/dictation]", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
   const chapterIds = (doneChapters ?? []).map((c) => c.id);

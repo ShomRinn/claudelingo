@@ -145,6 +145,7 @@ export async function POST(req: NextRequest) {
         { status: 422 },
       );
     }
+    console.error("[api/lesson/refresh]", `Модель недоступна: ${e instanceof Error ? e.message : e}`);
     return NextResponse.json(
       { error: `Модель недоступна: ${e instanceof Error ? e.message : e}` },
       { status: 502 },
@@ -158,6 +159,7 @@ export async function POST(req: NextRequest) {
     .update({ content: newContent, validated })
     .eq("id", lessonRow.id);
   if (updateError) {
+    console.error("[api/lesson/refresh]", updateError.message);
     return NextResponse.json({ error: updateError.message }, { status: 500 });
   }
 

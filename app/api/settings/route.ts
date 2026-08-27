@@ -10,6 +10,7 @@ export async function GET() {
   const supabase = getSupabase();
   const { data, error } = await supabase.from("settings").select("key, value");
   if (error) {
+    console.error("[api/settings]", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
   const raw = Object.fromEntries((data ?? []).map((row) => [row.key, row.value]));
@@ -35,6 +36,7 @@ export async function PUT(req: NextRequest) {
   const supabase = getSupabase();
   const { error } = await supabase.from("settings").upsert(rows, { onConflict: "key" });
   if (error) {
+    console.error("[api/settings]", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
   const { data } = await supabase.from("settings").select("key, value");

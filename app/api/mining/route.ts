@@ -32,6 +32,7 @@ export async function GET() {
     .select("id, book_id, lt, ru, target")
     .order("created_at", { ascending: false });
   if (error) {
+    console.error("[api/mining]", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
   return NextResponse.json({ cards: data ?? [] });
@@ -147,6 +148,7 @@ export async function POST(req: NextRequest) {
     if (!parsed) throw new Error(`Модель не вернула валидные карточки: ${lastError.slice(0, 200)}`);
     cards = parsed;
   } catch (e) {
+    console.error("[api/mining]", e instanceof Error ? e.message : "Модель недоступна");
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Модель недоступна" },
       { status: 502 },
@@ -190,6 +192,7 @@ export async function POST(req: NextRequest) {
         { onConflict: "lt", ignoreDuplicates: true },
       );
     if (insertError) {
+      console.error("[api/mining]", insertError.message);
       return NextResponse.json({ error: insertError.message }, { status: 500 });
     }
   }

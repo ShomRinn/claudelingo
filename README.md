@@ -37,3 +37,13 @@ npm run dev
 ```
 
 Переменные окружения — см. `docs/deployment.md`.
+
+## Эксплуатация
+
+- **Прод:** https://claudelingo-black.vercel.app (Vercel, проект `claudelingo`, команда shomrinn's projects). Деплой автоматический: пуш в `main` → production, PR → preview-деплой (превью закрыты Vercel Authentication, прод открыт и защищён паролем приложения).
+- **CI:** `.github/workflows/ci.yml` — `lint`, `next typegen` + `tsc --noEmit`, `vitest` на каждый PR и пуш в `main`. Ветка `main` защищена: мерж только при зелёном чеке `check`.
+- **Здоровье:** `GET /api/health` (за паролем) — пингует Supabase, отвечает `{"db":"ok"}`.
+- **Логи:** Vercel → проект → Logs. Все 5xx-ответы API логируются через `console.error("[api/…]", …)`, так что причина видна прямо в Runtime Logs.
+- **БД:** Supabase-проект `cnwfvukfvhmruixwysjp` (Free). RLS включён на всех таблицах, политик для anon нет (доступ только сервис-ключом с сервера). Бакеты: `audio` (public, кэш озвучки), `books` (private, PDF).
+- **Бэкап:** Настройки → «Скачать бэкап» (`/api/export`) — полный JSON-дамп (программа, уроки, словарь с FSRS, ошибки, контент).
+- **Секреты:** живут в `.env.local` и в Vercel → Settings → Environment Variables (Secret). При смене ключа ElevenLabs/Claude — обновить в обоих местах и сделать Redeploy.

@@ -38,6 +38,7 @@ export async function POST(req: NextRequest) {
       .select("id")
       .single();
     if (error) {
+      console.error("[api/program/upload-url]", error.message);
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
     program = data;
@@ -54,6 +55,7 @@ export async function POST(req: NextRequest) {
     .select("id")
     .single();
   if (bookError) {
+    console.error("[api/program/upload-url]", bookError.message);
     return NextResponse.json({ error: bookError.message }, { status: 500 });
   }
 
@@ -61,6 +63,7 @@ export async function POST(req: NextRequest) {
     const uploadUrl = await createSignedUploadUrl(`${book.id}/original.pdf`);
     return NextResponse.json({ bookId: book.id, uploadUrl });
   } catch (e) {
+    console.error("[api/program/upload-url]", e instanceof Error ? e.message : "Storage недоступен");
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Storage недоступен" },
       { status: 502 },

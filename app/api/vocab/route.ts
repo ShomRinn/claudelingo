@@ -17,6 +17,7 @@ export async function GET(req: NextRequest) {
     )
     .order("due_at");
   if (error) {
+    console.error("[api/vocab]", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 

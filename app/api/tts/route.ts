@@ -51,6 +51,7 @@ export async function GET(req: NextRequest) {
     }
     return NextResponse.json({ url, cached });
   } catch (e) {
+    console.error("[api/tts]", e instanceof Error ? e.message : "Озвучка недоступна");
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Озвучка недоступна" },
       { status: 502 },

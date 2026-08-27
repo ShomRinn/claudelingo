@@ -41,7 +41,10 @@ export async function POST(req: NextRequest) {
   if (action === "postpone") {
     const dueAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
     const { error } = await supabase.from("words").update({ due_at: dueAt }).eq("id", wordId);
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) {
+      console.error("[api/leech]", error.message);
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
     return NextResponse.json({ postponedUntil: dueAt });
   }
 
@@ -70,6 +73,7 @@ export async function POST(req: NextRequest) {
     mnemonic = raw.trim();
     if (!mnemonic) throw new Error("пустой ответ");
   } catch (e) {
+    console.error("[api/leech]", `Мнемоника недоступна: ${e instanceof Error ? e.message : e}`);
     return NextResponse.json(
       { error: `Мнемоника недоступна: ${e instanceof Error ? e.message : e}` },
       { status: 502 },

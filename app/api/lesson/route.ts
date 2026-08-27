@@ -147,6 +147,7 @@ export async function POST(req: NextRequest) {
         { status: 422 },
       );
     }
+    console.error("[api/lesson]", `Модель недоступна: ${e instanceof Error ? e.message : e}`);
     return NextResponse.json(
       { error: `Модель недоступна: ${e instanceof Error ? e.message : e}` },
       { status: 502 },
@@ -174,6 +175,7 @@ export async function POST(req: NextRequest) {
         });
       }
     }
+    console.error("[api/lesson]", insertError.message);
     return NextResponse.json({ error: insertError.message }, { status: 500 });
   }
 
@@ -206,6 +208,7 @@ export async function POST(req: NextRequest) {
   if (wordsError || statusError) {
     // урок без слов оставлять нельзя — снимаем кэш, чтобы повтор был полным
     await supabase.from("lessons").delete().eq("chapter_id", chapterId);
+    console.error("[api/lesson]", (wordsError ?? statusError)!.message);
     return NextResponse.json(
       { error: (wordsError ?? statusError)!.message },
       { status: 500 },

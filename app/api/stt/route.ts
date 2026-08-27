@@ -11,6 +11,7 @@ const MAX_AUDIO_BYTES = 5 * 1024 * 1024;
 export async function POST(req: NextRequest) {
   const apiKey = process.env.ELEVENLABS_API_KEY;
   if (!apiKey) {
+    console.error("[api/stt]", "ElevenLabs env не настроен");
     return NextResponse.json({ error: "ElevenLabs env не настроен" }, { status: 502 });
   }
 
@@ -41,6 +42,7 @@ export async function POST(req: NextRequest) {
   }).catch(() => null);
   if (!res || !res.ok) {
     const detail = res ? `${res.status}: ${await res.text().catch(() => "")}` : "нет ответа";
+    console.error("[api/stt]", `Распознавание недоступно (${detail.slice(0, 200)})`);
     return NextResponse.json(
       { error: `Распознавание недоступно (${detail.slice(0, 200)})` },
       { status: 502 },
@@ -50,6 +52,7 @@ export async function POST(req: NextRequest) {
   const body = await res.json().catch(() => null);
   const transcript = typeof body?.text === "string" ? body.text.trim() : "";
   if (!transcript) {
+    console.error("[api/stt]", "Не удалось разобрать речь");
     return NextResponse.json({ error: "Не удалось разобрать речь" }, { status: 502 });
   }
   return NextResponse.json({ transcript });

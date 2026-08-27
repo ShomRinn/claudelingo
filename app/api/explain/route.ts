@@ -57,6 +57,7 @@ export async function POST(req: NextRequest) {
     explanation = raw.trim();
     if (!explanation) throw new Error("пустой ответ");
   } catch (e) {
+    console.error("[api/explain]", `Объяснение недоступно: ${e instanceof Error ? e.message : e}`);
     return NextResponse.json(
       { error: `Объяснение недоступно: ${e instanceof Error ? e.message : e}` },
       { status: 502 },

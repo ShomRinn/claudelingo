@@ -29,6 +29,7 @@ export async function GET(req: NextRequest) {
     .from("words")
     .select("id, lemma, ru, pos, morphology, audio_path");
   if (error) {
+    console.error("[api/lesson/practice]", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 

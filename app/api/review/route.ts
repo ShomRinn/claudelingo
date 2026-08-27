@@ -63,6 +63,7 @@ export async function POST(req: NextRequest) {
     })
     .eq("id", wordId);
   if (updateError) {
+    console.error("[api/review]", updateError.message);
     return NextResponse.json({ error: updateError.message }, { status: 500 });
   }
 
@@ -74,6 +75,7 @@ export async function POST(req: NextRequest) {
     direction,
   });
   if (logError) {
+    console.error("[api/review]", logError.message);
     return NextResponse.json({ error: logError.message }, { status: 500 });
   }
 

@@ -32,6 +32,7 @@ export async function GET(req: NextRequest) {
       .eq("id", wordId)
       .maybeSingle();
     if (error) {
+      console.error("[api/morph]", error.message);
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
     if (!word) {
@@ -46,6 +47,7 @@ export async function GET(req: NextRequest) {
     .is("morphology", null)
     .order("id");
   if (error) {
+    console.error("[api/morph]", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
   return NextResponse.json({ pending: data ?? [] });
@@ -157,6 +159,7 @@ export async function POST(req: NextRequest) {
     pos = response.pos;
     paradigm = paradigmForPos(response.pos, response.forms);
   } catch (e) {
+    console.error("[api/morph]", e instanceof Error ? e.message : "Модель недоступна");
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Модель недоступна" },
       { status: 502 },
@@ -168,6 +171,7 @@ export async function POST(req: NextRequest) {
     .update({ pos, morphology: paradigm })
     .eq("id", wordId);
   if (updateError) {
+    console.error("[api/morph]", updateError.message);
     return NextResponse.json({ error: updateError.message }, { status: 500 });
   }
   return NextResponse.json({ pos, forms: paradigm, cached: false });

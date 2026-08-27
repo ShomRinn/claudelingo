@@ -31,6 +31,7 @@ export async function POST(req: NextRequest) {
     phrase,
   });
   if (error) {
+    console.error("[api/shadow]", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
   return NextResponse.json({ saved: true });

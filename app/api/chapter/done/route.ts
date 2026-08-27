@@ -21,6 +21,7 @@ export async function POST(req: NextRequest) {
     .select("id")
     .maybeSingle();
   if (error) {
+    console.error("[api/chapter/done]", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
   if (!data) {

@@ -33,6 +33,7 @@ export async function GET() {
   const firstError =
     reviews.error ?? lessons.error ?? dialogues.error ?? stories.error ?? mined.error ?? words.error;
   if (firstError) {
+    console.error("[api/stats]", firstError.message);
     return NextResponse.json({ error: firstError.message }, { status: 500 });
   }
 

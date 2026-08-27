@@ -13,6 +13,7 @@ export async function GET() {
     .is("cleared_at", null)
     .order("created_at");
   if (error) {
+    console.error("[api/mistake]", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
   return NextResponse.json({ mistakes: data ?? [] });
@@ -72,6 +73,7 @@ export async function POST(req: NextRequest) {
     .select("id")
     .single();
   if (error) {
+    console.error("[api/mistake]", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
   return NextResponse.json({ id: data.id });

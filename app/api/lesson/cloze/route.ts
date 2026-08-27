@@ -138,6 +138,7 @@ export async function POST(req: NextRequest) {
       `[cloze] глава ${chapterId}: ${cloze.length} предложений, validated=${result.validated}, регенераций=${result.regenerations}`,
     );
   } catch (e) {
+    console.error("[api/lesson/cloze]", e instanceof Error ? e.message : "Модель недоступна");
     return NextResponse.json(
       { error: e instanceof Error ? e.message : "Модель недоступна" },
       { status: 502 },
@@ -149,6 +150,7 @@ export async function POST(req: NextRequest) {
     .update({ content: { ...content, cloze } })
     .eq("id", lessonRow.id);
   if (updateError) {
+    console.error("[api/lesson/cloze]", updateError.message);
     return NextResponse.json({ error: updateError.message }, { status: 500 });
   }
   return NextResponse.json({ cloze, cached: false });

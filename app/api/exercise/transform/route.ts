@@ -13,6 +13,7 @@ export async function GET(req: NextRequest) {
     .select("id, lemma, ru, pos, morphology")
     .not("morphology", "is", null);
   if (error) {
+    console.error("[api/exercise/transform]", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
   // interleaving: целевые падежи чередуются, а не идут блоками
