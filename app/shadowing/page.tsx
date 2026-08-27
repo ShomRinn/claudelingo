@@ -8,6 +8,7 @@ import Spinner from "@/components/Spinner";
 import type { DictationItem } from "@/lib/dictation";
 import { checkRecall, type RecallResult } from "@/lib/recall";
 import { recordingSupported, startRecording, transcribe, type Recorder } from "@/lib/speech";
+import { loadSettings } from "@/lib/clientSettings";
 
 type Phrase = Extract<DictationItem, { kind: "phrase" }>;
 
@@ -75,8 +76,9 @@ export default function ShadowingPage() {
       setMic({ phase: "idle" });
       let url = item!.audioUrl ?? null;
       if (!url) {
+        const voice = loadSettings().ttsVoice === "sarah" ? "&voice=B" : "";
         const res = await fetch(
-          `/api/tts?text=${encodeURIComponent(item!.lt)}`,
+          `/api/tts?text=${encodeURIComponent(item!.lt)}${voice}`,
         ).catch(() => null);
         if (cancelled) return;
         if (!res?.ok) {

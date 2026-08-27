@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { loadSettings } from "@/lib/clientSettings";
 
 type Props = {
   wordId?: number;
@@ -20,9 +21,10 @@ export default function AudioButton({ wordId, text, className = "" }: Props) {
     setState("loading");
     try {
       if (!urlRef.current) {
+        const voice = loadSettings().ttsVoice === "sarah" ? "&voice=B" : "";
         const qs = wordId
           ? `wordId=${wordId}`
-          : `text=${encodeURIComponent(text ?? "")}`;
+          : `text=${encodeURIComponent(text ?? "")}${voice}`;
         const res = await fetch(`/api/tts?${qs}`);
         if (!res.ok) throw new Error("tts failed");
         urlRef.current = (await res.json()).url as string;

@@ -255,7 +255,12 @@ export default function VocabPage() {
     setMorph({ phase: "finished", total: pending.length, failed });
   }
 
-  const direction: Direction = answeredCount % 2 === 0 ? "lt_ru" : "ru_lt";
+  const direction: Direction =
+    settings.cardDirection === "mixed"
+      ? answeredCount % 2 === 0
+        ? "lt_ru"
+        : "ru_lt"
+      : settings.cardDirection;
 
   // текущий показ: градуированный (п.50) диктует режим; обычный — планировщик
   // (шаг 51) в режиме «Авто» или ручной тумблер

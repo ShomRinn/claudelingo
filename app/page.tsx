@@ -11,6 +11,7 @@ import ProgramPath, {
 } from "@/components/ProgramPath";
 import Logo from "@/components/Logo";
 import Mascot from "@/components/Mascot";
+import { saveSettings } from "@/lib/clientSettings";
 
 type ProgramData = {
   id: number;
@@ -50,6 +51,11 @@ export default function Home() {
   const [trainingsOpen, setTrainingsOpen] = useState(false);
 
   const reload = useCallback(async () => {
+    // настройки живут в БД (шаг 60) — подтягиваем в localStorage
+    void fetch("/api/settings")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b) => b?.settings && saveSettings(b.settings))
+      .catch(() => null);
     const [programRes, vocabRes, mistakesRes] = await Promise.all([
       fetch("/api/program").catch(() => null),
       fetch("/api/vocab?due=1").catch(() => null),
@@ -179,6 +185,14 @@ export default function Home() {
             </h1>
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            <Link
+              href="/settings"
+              aria-label="Настройки"
+              title="Настройки"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-surface shadow-sm transition-colors hover:bg-accent/10"
+            >
+              <span aria-hidden>⚙️</span>
+            </Link>
             <Link
               href="/stats"
               aria-label="Статистика"

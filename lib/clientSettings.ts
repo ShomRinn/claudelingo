@@ -13,6 +13,10 @@ export type ClientSettings = {
   desiredRetention: number;
   /** размер ежедневной сессии */
   dailySize: number;
+  /** направление карточек ручного режима «Ввод» (шаг 60) */
+  cardDirection: "mixed" | "lt_ru" | "ru_lt";
+  /** голос озвучки фраз: george (основной) или sarah */
+  ttsVoice: "george" | "sarah";
 };
 
 const KEY = "claudelingo-settings-v1";
@@ -23,7 +27,36 @@ export const DEFAULT_SETTINGS: ClientSettings = {
   recallSeconds: 4,
   desiredRetention: 0.9,
   dailySize: 25,
+  cardDirection: "mixed",
+  ttsVoice: "george",
 };
+
+/** Санитизация значения из БД/localStorage: чужие ключи и типы — вон. */
+export function mergeSettings(raw: unknown): ClientSettings {
+  const out: ClientSettings = { ...DEFAULT_SETTINGS };
+  if (typeof raw !== "object" || raw === null) return out;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.autoPlay === "boolean") out.autoPlay = r.autoPlay;
+  if (typeof r.productionEffect === "boolean") out.productionEffect = r.productionEffect;
+  if (typeof r.recallSeconds === "number" && r.recallSeconds >= 3 && r.recallSeconds <= 5) {
+    out.recallSeconds = r.recallSeconds;
+  }
+  if (
+    typeof r.desiredRetention === "number" &&
+    r.desiredRetention >= 0.8 &&
+    r.desiredRetention <= 0.95
+  ) {
+    out.desiredRetention = r.desiredRetention;
+  }
+  if (typeof r.dailySize === "number" && [15, 25, 40].includes(r.dailySize)) {
+    out.dailySize = r.dailySize;
+  }
+  if (r.cardDirection === "mixed" || r.cardDirection === "lt_ru" || r.cardDirection === "ru_lt") {
+    out.cardDirection = r.cardDirection;
+  }
+  if (r.ttsVoice === "george" || r.ttsVoice === "sarah") out.ttsVoice = r.ttsVoice;
+  return out;
+}
 
 export function loadSettings(): ClientSettings {
   try {
