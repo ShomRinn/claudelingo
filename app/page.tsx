@@ -47,6 +47,7 @@ export default function Home() {
   const [addingBook, setAddingBook] = useState(false);
   const [dueCount, setDueCount] = useState(0);
   const [mistakeCount, setMistakeCount] = useState(0);
+  const [trainingsOpen, setTrainingsOpen] = useState(false);
 
   const reload = useCallback(async () => {
     const [programRes, vocabRes, mistakesRes] = await Promise.all([
@@ -168,7 +169,7 @@ export default function Home() {
   return (
     <main className="flex flex-1 justify-center p-6">
       <div className="w-full max-w-xl">
-        <header className="mb-8 flex items-end justify-between">
+        <header className="mb-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
           <div>
             <Logo />
             <h1 className="mt-2 font-heading text-3xl font-semibold">
@@ -198,47 +199,64 @@ export default function Home() {
         </header>
 
         {loaded && !busy && !addingBook && program && program.chapters.length > 0 && (
-          <Link
-            href="/daily"
-            className="-mt-4 mb-4 flex items-center justify-between rounded-2xl bg-accent px-5 py-4 font-medium text-white shadow-sm transition-transform hover:scale-[1.01]"
-          >
-            <span>⚡ Тренировка дня</span>
-            <span className="text-sm opacity-80">микс повторов, ошибок и дриллов →</span>
-          </Link>
-        )}
+          <div className="mb-8 space-y-3">
+            <Link
+              href="/daily"
+              className="flex items-center justify-between gap-3 rounded-2xl bg-accent px-5 py-4 font-medium text-white shadow-sm transition-transform hover:scale-[1.01]"
+            >
+              <span className="whitespace-nowrap">⚡ Тренировка дня</span>
+              <span className="hidden text-sm opacity-80 sm:inline">
+                микс повторов, ошибок и дриллов →
+              </span>
+              <span className="text-sm opacity-80 sm:hidden">→</span>
+            </Link>
 
-        {loaded &&
-          !busy &&
-          !addingBook &&
-          program &&
-          program.chapters.some((c) => c.status === "done") && (
-            <nav className="-mt-4 mb-6 flex flex-wrap items-center gap-2">
-              <span className="mr-1 text-sm text-foreground/50">Тренировки:</span>
-              {[
-                { href: "/dictation", label: "Диктант" },
-                { href: "/recall", label: "По памяти" },
-                { href: "/shadowing", label: "Вслух" },
-                { href: "/listening", label: "Аудирование" },
-                { href: "/forms", label: "Формы" },
-                { href: "/endings", label: "Окончания" },
-                { href: "/drill", label: "Дрилл" },
-                { href: "/transform", label: "Трансформации" },
-                { href: "/cloze", label: "Предлоги" },
-                { href: "/mining", label: "Из учебника" },
-                { href: "/weak", label: "Слабые места" },
-                { href: "/stories", label: "Истории" },
-                { href: "/pronounce", label: "Произношение" },
-              ].map(({ href, label }) => (
-                <Link
-                  key={href}
-                  href={href}
-                  className="rounded-full bg-surface px-4 py-2 text-sm font-medium whitespace-nowrap shadow-sm transition-colors hover:bg-accent/10"
+            {program.chapters.some((c) => c.status === "done") && (
+              <div className="rounded-2xl bg-surface shadow-sm">
+                <button
+                  type="button"
+                  onClick={() => setTrainingsOpen((o) => !o)}
+                  className="flex w-full items-center justify-between px-5 py-3.5 font-medium"
                 >
-                  {label}
-                </Link>
-              ))}
-            </nav>
-          )}
+                  <span>Тренировки</span>
+                  <span className="text-sm text-foreground/50">
+                    13 режимов {trainingsOpen ? "▴" : "▾"}
+                  </span>
+                </button>
+                {trainingsOpen && (
+                  <nav className="grid grid-cols-3 gap-2 px-4 pb-4 sm:grid-cols-4">
+                    {[
+                      { href: "/dictation", label: "Диктант", icon: "🎧" },
+                      { href: "/recall", label: "По памяти", icon: "🧠" },
+                      { href: "/shadowing", label: "Вслух", icon: "🗣" },
+                      { href: "/listening", label: "Аудирование", icon: "👂" },
+                      { href: "/forms", label: "Формы", icon: "🔠" },
+                      { href: "/endings", label: "Окончания", icon: "✍️" },
+                      { href: "/drill", label: "Дрилл", icon: "🔁" },
+                      { href: "/transform", label: "Трансформации", icon: "🔀" },
+                      { href: "/cloze", label: "Предлоги", icon: "🔗" },
+                      { href: "/mining", label: "Из учебника", icon: "⛏" },
+                      { href: "/weak", label: "Слабые места", icon: "🩹" },
+                      { href: "/stories", label: "Истории", icon: "📖" },
+                      { href: "/pronounce", label: "Произношение", icon: "🎤" },
+                    ].map(({ href, label, icon }) => (
+                      <Link
+                        key={href}
+                        href={href}
+                        className="flex flex-col items-center gap-1 rounded-xl bg-foreground/5 px-2 py-3 text-center transition-colors hover:bg-accent/10"
+                      >
+                        <span aria-hidden className="text-lg">
+                          {icon}
+                        </span>
+                        <span className="text-xs font-medium leading-tight">{label}</span>
+                      </Link>
+                    ))}
+                  </nav>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         {!loaded && <Spinner text="Загружаю программу…" />}
 
