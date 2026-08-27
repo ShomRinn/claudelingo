@@ -104,6 +104,7 @@ export default function TransformPage() {
             </span>
           )}
         </div>
+        <p className="mt-2 text-xs text-foreground/45">Материал: все существительные твоего словаря.</p>
 
         {state.phase === "loading" && (
           <div className="mt-6">

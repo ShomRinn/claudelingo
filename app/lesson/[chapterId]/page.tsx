@@ -8,10 +8,17 @@ import remarkGfm from "remark-gfm";
 import Spinner from "@/components/Spinner";
 import ChoiceExercise from "@/components/ChoiceExercise";
 import AssembleExercise from "@/components/AssembleExercise";
+import InputTask from "@/components/InputTask";
+import WhyButton from "@/components/WhyButton";
 import Mascot from "@/components/Mascot";
 import Confetti from "@/components/Confetti";
 import AudioButton from "@/components/AudioButton";
 import type { LessonContent } from "@/lib/lesson";
+import type { PracticeItem } from "@/lib/lessonPractice";
+import { checkLtAnswer, checkRuAnswer } from "@/lib/typedReview";
+import { checkEnding } from "@/lib/morph/ending";
+import { checkTransformAnswer } from "@/lib/morph/transform";
+import { checkClozeAnswer } from "@/lib/morph/cloze";
 
 type LessonResponse = {
   lesson: LessonContent;
@@ -76,37 +83,227 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
   }, [chapterId]);
 
   // guard от двойного вызова эффекта (StrictMode): повторный POST запустил бы
-  // вторую генерацию урока параллельно
-  const started = useRef(false);
+  // вторую генерацию урока параллельно. Ключ — chapterId: при переходе
+  // между уроками без размонтирования загрузка обязана перезапуститься.
+  const startedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (started.current) return;
-    started.current = true;
+    if (startedFor.current === chapterId) return;
+    startedFor.current = chapterId;
     void load();
-  }, [load]);
+  }, [load, chapterId]);
 
-  const exercises: LessonContent["exercises"] =
-    state.phase === "ready" ? state.data.lesson.exercises : [];
+  // динамическая практика (~25 заданий большинства типов)
+  const [practice, setPractice] = useState<{
+    items: PracticeItem[];
+    dictionary: string[];
+  } | null>(null);
+  const [practiceLoading, setPracticeLoading] = useState(false);
+
+  async function startPractice() {
+    setPracticeLoading(true);
+    const res = await fetch(`/api/lesson/practice?chapterId=${chapterId}`).catch(() => null);
+    setPracticeLoading(false);
+    if (!res?.ok) return;
+    const body = await res.json();
+    setPractice({ items: body.items ?? [], dictionary: body.dictionary ?? [] });
+    setExerciseIndex(0);
+    setCorrectCount(0);
+    setMode("exercises");
+  }
+
+  const items = practice?.items ?? [];
+
+  /** Промах — в очередь ошибок с типом и источником по виду задания. */
+  function logMistake(item: PracticeItem) {
+    let body: Record<string, unknown> | null = null;
+    if (item.kind === "choice" || item.kind === "assemble") {
+      body = {
+        kind: "other",
+        source: item.kind === "choice" ? "lesson-choice" : "lesson-assemble",
+        payload: item.exercise,
+      };
+    } else if (item.kind === "typed" || item.kind === "dictation") {
+      body = {
+        wordId: item.word.wordId,
+        kind: "lexical",
+        source: item.kind === "typed" ? "lesson-typed" : "lesson-dictation",
+        payload: { lemma: item.word.lemma, ru: item.word.ru },
+      };
+    } else if (item.kind === "form-choice" || item.kind === "ending") {
+      const e = item.exercise;
+      body = {
+        wordId: e.wordId,
+        kind: "morph",
+        source: item.kind === "form-choice" ? "lesson-forms" : "lesson-endings",
+        payload: {
+          lemma: e.lemma,
+          ru: e.ru,
+          targetKey: e.targetKey,
+          question: e.question,
+          correct: "options" in e ? e.options[e.correct] : e.stem + e.ending,
+        },
+      };
+    } else {
+      const t = item.task;
+      body = {
+        wordId: t.wordId,
+        kind: "morph",
+        source: item.kind === "transform" ? "lesson-transform" : "lesson-cloze",
+        payload: {
+          lemma: t.lemma,
+          ru: t.ru,
+          targetKey: "toKey" in t ? t.toKey : t.targetKey,
+          correct: t.expected,
+        },
+      };
+    }
+    void fetch("/api/mistake", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }).catch(() => null);
+  }
 
   function finishExercise(wasCorrect: boolean) {
     if (wasCorrect) {
       setCorrectCount((n) => n + 1);
     } else {
-      const exercise = exercises[exerciseIndex];
-      // промах — в очередь ошибок; fire-and-forget
-      void fetch("/api/mistake", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          kind: "other",
-          source: exercise.type === "choice" ? "lesson-choice" : "lesson-assemble",
-          payload: exercise,
-        }),
-      }).catch(() => null);
+      logMistake(items[exerciseIndex]);
     }
-    if (exerciseIndex + 1 >= exercises.length) {
+    if (exerciseIndex + 1 >= items.length) {
       setMode("finished");
     } else {
       setExerciseIndex((i) => i + 1);
+    }
+  }
+
+  /** Задание с вводом: вердикт кроме wrong считается зачтённым. */
+  function renderItem(item: PracticeItem) {
+    const dictionary = practice?.dictionary ?? [];
+    switch (item.kind) {
+      case "choice":
+        return <ChoiceExercise exercise={item.exercise} onNext={finishExercise} />;
+      case "assemble":
+        return (
+          <AssembleExercise
+            exercise={{ ...item.exercise, alternatives: item.exercise.alternatives ?? [] }}
+            onNext={finishExercise}
+          />
+        );
+      case "typed":
+        return item.direction === "ru_lt" ? (
+          <InputTask
+            header="Переведи на литовский"
+            prompt={<p className="font-heading text-3xl font-semibold">{item.word.ru}</p>}
+            placeholder="žodis…"
+            check={(input) => checkLtAnswer(input, item.word.lemma, { dictionary })}
+            correctDisplay={item.word.lemma}
+            onNext={(v) => finishExercise(v !== "wrong")}
+          />
+        ) : (
+          <InputTask
+            header="Переведи на русский"
+            prompt={<p className="font-heading text-3xl font-semibold">{item.word.lemma}</p>}
+            audioUrl={item.word.audioUrl}
+            placeholder="перевод…"
+            check={(input) => checkRuAnswer(input, item.word.ru)}
+            correctDisplay={item.word.ru}
+            onNext={(v) => finishExercise(v !== "wrong")}
+          />
+        );
+      case "dictation":
+        return (
+          <InputTask
+            header="Напиши, что слышишь"
+            prompt={<p className="text-4xl">🎧</p>}
+            audioUrl={item.word.audioUrl}
+            placeholder="ką girdi…"
+            check={(input) => checkLtAnswer(input, item.word.lemma, { dictionary })}
+            correctDisplay={`${item.word.lemma} — ${item.word.ru}`}
+            onNext={(v) => finishExercise(v !== "wrong")}
+          />
+        );
+      case "form-choice":
+        return (
+          <div>
+            <p className="mb-3 text-center text-sm text-foreground/50">Выбери форму</p>
+            <ChoiceExercise
+              exercise={item.exercise}
+              onNext={finishExercise}
+              explain={
+                <WhyButton
+                  lemma={item.exercise.lemma}
+                  form={item.exercise.options[item.exercise.correct]}
+                  hint={item.exercise.question}
+                />
+              }
+            />
+          </div>
+        );
+      case "ending":
+        return (
+          <InputTask
+            header="Заполни окончание"
+            prompt={<p className="font-heading text-lg">{item.exercise.question}</p>}
+            inputPrefix={item.exercise.stem}
+            check={(input) =>
+              checkEnding(input, item.exercise.ending, item.exercise.paradigmEndings)
+            }
+            correctDisplay={item.exercise.stem + item.exercise.ending}
+            why={{
+              lemma: item.exercise.lemma,
+              form: item.exercise.stem + item.exercise.ending,
+              hint: item.exercise.question,
+            }}
+            onNext={(v) => finishExercise(v !== "wrong")}
+          />
+        );
+      case "transform":
+        return (
+          <InputTask
+            header="Преобразуй форму"
+            prompt={
+              <div>
+                <p className="font-heading text-3xl font-semibold">{item.task.given}</p>
+                <p className="mt-1 text-xs text-foreground/45">{item.task.fromLabel}</p>
+                <p className="mt-3 text-sm">
+                  → <span className="font-medium text-accent">{item.task.toLabel}</span>
+                </p>
+              </div>
+            }
+            placeholder="нужная форма…"
+            check={(input) => checkTransformAnswer(input, item.task)}
+            correctDisplay={item.task.expected}
+            why={{ lemma: item.task.lemma, form: item.task.expected, hint: item.task.toLabel }}
+            onNext={(v) => finishExercise(v !== "wrong")}
+          />
+        );
+      case "cloze":
+        return (
+          <InputTask
+            header={`Управление · ${item.task.template.governor}`}
+            prompt={
+              <div>
+                <p className="font-heading text-2xl font-semibold">{item.task.template.lt}</p>
+                <p className="mt-1 text-sm text-foreground/50">{item.task.template.ru}</p>
+                <p className="mt-3 text-lg">
+                  <span className="font-medium">{item.task.lemma}</span>
+                  <span className="text-foreground/50"> ({item.task.ru})</span>
+                  {item.task.plural && <span className="ml-2 text-sm text-accent">мн. ч.</span>}
+                </p>
+              </div>
+            }
+            placeholder="форма…"
+            check={(input) => checkClozeAnswer(input, item.task)}
+            correctDisplay={item.task.expected}
+            why={{
+              lemma: item.task.lemma,
+              form: item.task.expected,
+              hint: item.task.template.governor,
+            }}
+            onNext={(v) => finishExercise(v !== "wrong")}
+          />
+        );
     }
   }
 
@@ -125,9 +322,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
         phase: "ready",
         data: { ...state.data, lesson: body.lesson, validated: body.validated },
       });
-      setExerciseIndex(0);
-      setCorrectCount(0);
-      setMode("exercises");
+      await startPractice(); // свежие choice/assemble попадут в новую сессию
     } else {
       setRefreshError(true);
     }
@@ -198,7 +393,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
             </div>
             <p className="mt-2 font-heading text-4xl font-semibold text-accent">Šaunu!</p>
             <p className="mt-3 text-foreground/70">
-              Верно {correctCount} из {exercises.length}
+              Верно {correctCount} из {items.length}
             </p>
             <button
               type="button"
@@ -227,33 +422,21 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
           </div>
         )}
 
-        {state.phase === "ready" && mode === "exercises" && (
+        {state.phase === "ready" && mode === "exercises" && items.length > 0 && (
           <div className="mt-6">
             <div className="flex items-center gap-3">
               <div className="h-2 flex-1 overflow-hidden rounded-full bg-foreground/10">
                 <div
                   className="h-full rounded-full bg-accent transition-all"
-                  style={{ width: `${(exerciseIndex / exercises.length) * 100}%` }}
+                  style={{ width: `${(exerciseIndex / items.length) * 100}%` }}
                 />
               </div>
               <span className="text-sm text-foreground/60">
-                {exerciseIndex + 1} / {exercises.length}
+                {exerciseIndex + 1} / {items.length}
               </span>
             </div>
-            <div className="mt-6 rounded-2xl bg-surface p-6 shadow-sm">
-              {exercises[exerciseIndex].type === "choice" ? (
-                <ChoiceExercise
-                  key={exerciseIndex}
-                  exercise={exercises[exerciseIndex]}
-                  onNext={finishExercise}
-                />
-              ) : (
-                <AssembleExercise
-                  key={exerciseIndex}
-                  exercise={exercises[exerciseIndex]}
-                  onNext={finishExercise}
-                />
-              )}
+            <div key={exerciseIndex} className="card-enter mt-6 rounded-2xl bg-surface p-6 shadow-sm">
+              {renderItem(items[exerciseIndex])}
             </div>
           </div>
         )}
@@ -307,15 +490,11 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
 
             <button
               type="button"
-              onClick={() => {
-                setExerciseIndex(0);
-                setCorrectCount(0);
-                setMode("exercises");
-              }}
-              disabled={exercises.length === 0}
+              onClick={() => void startPractice()}
+              disabled={practiceLoading}
               className="mt-8 w-full rounded-xl bg-accent px-4 py-3 font-medium text-white disabled:opacity-40"
             >
-              К упражнениям
+              {practiceLoading ? "Собираю практику…" : "К практике"}
             </button>
             {state.data.chapter.status === "done" && (
               <button

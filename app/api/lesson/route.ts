@@ -23,12 +23,13 @@ export const maxDuration = 300;
 /** Одна генерация урока: JSON-parse с одним retry (как в п.8). */
 async function generateLesson(
   chapter: LessonChapter,
+  priorTopics: string[],
   validationErrors?: string[],
 ): Promise<LessonContent> {
   const system = buildLessonSystemPrompt();
   const base = validationErrors?.length
-    ? `${buildLessonUserPrompt(chapter)}\n\nПредыдущая версия урока содержала ошибки в литовском языке:\n- ${validationErrors.join("\n- ")}\nСоставь урок заново без этих ошибок.`
-    : buildLessonUserPrompt(chapter);
+    ? `${buildLessonUserPrompt(chapter, priorTopics)}\n\nПредыдущая версия урока содержала ошибки в литовском языке:\n- ${validationErrors.join("\n- ")}\nСоставь урок заново без этих ошибок.`
+    : buildLessonUserPrompt(chapter, priorTopics);
 
   let lastError = "";
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -54,14 +55,17 @@ async function generateLesson(
 class InvalidLessonError extends Error {}
 
 /** Проверка литовского Haiku-валидатором; один retry на невалидный JSON ответа. */
-async function validateLesson(lesson: LessonContent): Promise<ValidationResult> {
+async function validateLesson(
+  lesson: LessonContent,
+  priorTopics: string[],
+): Promise<ValidationResult> {
   const system = buildValidatorSystemPrompt();
   let lastError: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
     const raw = await complete({
       model: MODELS.validator,
       system,
-      messages: [{ role: "user", content: JSON.stringify(lesson) }],
+      messages: [{ role: "user", content: JSON.stringify({ ...lesson, priorTopics }) }],
       maxTokens: MAX_TOKENS.validate,
     });
     try {
@@ -88,12 +92,21 @@ export async function POST(req: NextRequest) {
   const supabase = getSupabase();
   const { data: chapter } = await supabase
     .from("chapters")
-    .select("id, title, grammar, vocab_theme, status")
+    .select("id, title, grammar, vocab_theme, status, position, program_id")
     .eq("id", chapterId)
     .maybeSingle();
   if (!chapter) {
     return NextResponse.json({ error: `Глава ${chapterId} не найдена` }, { status: 404 });
   }
+
+  // пройденные ранее темы — потолок допустимой грамматики упражнений
+  const { data: prior } = await supabase
+    .from("chapters")
+    .select("title")
+    .eq("program_id", chapter.program_id)
+    .lt("position", chapter.position)
+    .order("position");
+  const priorTopics = (prior ?? []).map((c) => c.title);
 
   const { data: cachedLesson } = await supabase
     .from("lessons")
@@ -119,8 +132,8 @@ export async function POST(req: NextRequest) {
   let validated: boolean;
   try {
     const result = await runLessonPipeline({
-      generate: (errors) => generateLesson(chapter, errors),
-      validate: validateLesson,
+      generate: (errors) => generateLesson(chapter, priorTopics, errors),
+      validate: (lesson) => validateLesson(lesson, priorTopics),
     });
     lesson = result.lesson;
     validated = result.validated;

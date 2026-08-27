@@ -145,6 +145,7 @@ export default function DictationPage() {
             </span>
           )}
         </div>
+        <p className="mt-2 text-xs text-foreground/45">Материал: слова и фразы пройденных глав.</p>
 
         {state.phase === "loading" && (
           <div className="mt-6">

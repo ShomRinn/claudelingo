@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
   const supabase = getSupabase();
   const { data: chapter } = await supabase
     .from("chapters")
-    .select("id, title, grammar, vocab_theme, status")
+    .select("id, title, grammar, vocab_theme, status, position, program_id")
     .eq("id", chapterId)
     .maybeSingle();
   if (!chapter) {
@@ -56,11 +56,21 @@ export async function POST(req: NextRequest) {
   }
   const oldContent = lessonRow.content as LessonContent;
 
+  // пройденные ранее темы — потолок допустимой грамматики упражнений
+  const { data: prior } = await supabase
+    .from("chapters")
+    .select("title")
+    .eq("program_id", chapter.program_id)
+    .lt("position", chapter.position)
+    .order("position");
+  const priorTopics = (prior ?? []).map((c) => c.title);
+
   const system = buildRefreshSystemPrompt();
   const userPrompt = buildRefreshUserPrompt({
     chapter,
     vocab: oldContent.vocab,
     oldExercises: oldContent.exercises,
+    priorTopics,
   });
 
   async function generateExercises(validationErrors?: string[]): Promise<ExercisesOnly> {
@@ -94,7 +104,17 @@ export async function POST(req: NextRequest) {
       const raw = await complete({
         model: MODELS.validator,
         system: buildValidatorSystemPrompt(),
-        messages: [{ role: "user", content: JSON.stringify(set) }],
+        // теория и пройденные темы — чтобы валидатор ловил конструкции вне программы
+        messages: [
+          {
+            role: "user",
+            content: JSON.stringify({
+              grammar: oldContent.grammar,
+              priorTopics,
+              exercises: set.exercises,
+            }),
+          },
+        ],
         maxTokens: MAX_TOKENS.validate,
       });
       try {

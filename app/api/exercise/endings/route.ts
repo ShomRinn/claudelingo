@@ -21,7 +21,11 @@ export async function GET(req: NextRequest) {
 
   const words = (data ?? []) as (FormWord & { state: string })[];
   const started = words.filter((w) => w.state !== "new");
-  const fresh = words.filter((w) => w.state === "new");
+  // добор новыми — из последних добавленных (свежие главы в приоритете)
+  const fresh = words
+    .filter((w) => w.state === "new")
+    .sort((a, b) => b.id - a.id)
+    .slice(0, 16);
   let exercises = pickEndingExercises(started, count);
   if (exercises.length < count) {
     const seen = new Set(exercises.map((e) => `${e.wordId}:${e.targetKey}`));

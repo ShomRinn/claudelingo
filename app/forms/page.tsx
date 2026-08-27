@@ -80,6 +80,7 @@ export default function FormsPage() {
             </span>
           )}
         </div>
+        <p className="mt-2 text-xs text-foreground/45">Материал: весь твой словарь, изучаемые слова — чаще, свежие главы — в приоритете.</p>
 
         {state.phase === "loading" && (
           <div className="mt-6">
