@@ -234,6 +234,21 @@ export default function SettingsPage() {
             >
               {saving ? "Сохраняю…" : savedAt ? "Сохранено ✓" : "Сохранить"}
             </button>
+
+            <section className="rounded-2xl bg-surface p-6 shadow-sm">
+              <h2 className="font-heading text-lg font-semibold">Данные</h2>
+              <p className="mt-1 text-sm text-foreground/70">
+                Полный JSON-дамп: программа, уроки, словарь с FSRS-состоянием, ошибки и
+                весь сгенерированный контент.
+              </p>
+              <a
+                href="/api/export"
+                download
+                className="mt-4 inline-block w-full rounded-xl border border-accent/40 bg-surface px-4 py-3 text-center font-medium text-accent-deep hover:bg-accent/10"
+              >
+                ⬇ Скачать бэкап
+              </a>
+            </section>
           </div>
         )}
       </div>
