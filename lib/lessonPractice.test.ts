@@ -13,7 +13,11 @@ function lcg(seed: number): () => number {
 
 const LESSON: LessonContent = {
   grammar: "# Теория\n".padEnd(210, "x"),
-  vocab: [],
+  vocab: [
+    { lt: "zodis1", ru: "слово-1", example: "Štai zodis1 mieste. — Вот слово в городе." },
+    { lt: "zodis2", ru: "слово-2", example: "Aš matau zodis2 dabar. — Я вижу слово сейчас." },
+    { lt: "zodis3", ru: "слово-3", example: "Čia yra zodis3 namuose. — Здесь слово дома." },
+  ],
   exercises: [
     { type: "choice", question: "q1", options: ["a", "b", "c", "d"], correct: 0 },
     { type: "choice", question: "q2", options: ["a", "b", "c", "d"], correct: 1 },
@@ -45,11 +49,12 @@ describe("buildLessonPractice", () => {
     for (const item of items) kinds.set(item.kind, (kinds.get(item.kind) ?? 0) + 1);
     expect(kinds.get("choice")).toBe(4);
     expect(kinds.get("assemble")).toBe(2);
-    expect(kinds.get("typed")).toBe(4);
-    expect(kinds.get("dictation")).toBe(4);
+    expect(kinds.get("typed")).toBe(3);
+    expect(kinds.get("dictation")).toBe(3);
+    expect(kinds.get("word-cloze")).toBe(3);
     expect(kinds.get("form-choice")).toBe(3);
     expect(kinds.get("ending")).toBe(3);
-    expect(kinds.get("transform")).toBe(3);
+    expect(kinds.get("transform")).toBe(2);
     expect(kinds.get("cloze")).toBe(2);
   });
 
@@ -59,6 +64,9 @@ describe("buildLessonPractice", () => {
     for (const item of items) {
       if (item.kind === "typed" || item.kind === "dictation") {
         expect(ids.has(item.word.wordId)).toBe(true);
+      }
+      if (item.kind === "word-cloze" && item.wordId !== null) {
+        expect(ids.has(item.wordId)).toBe(true);
       }
       if (item.kind === "form-choice") expect(ids.has(item.exercise.wordId)).toBe(true);
       if (item.kind === "ending") expect(ids.has(item.exercise.wordId)).toBe(true);
@@ -83,8 +91,8 @@ describe("buildLessonPractice", () => {
       morphology: {},
     }));
     const items = buildLessonPractice(LESSON, bare, lcg(2));
-    // 6 урочных + 4 typed; диктант и морфология выпали
-    expect(items).toHaveLength(10);
+    // 6 урочных + 3 typed + 3 word-cloze; диктант и морфология выпали
+    expect(items).toHaveLength(12);
     expect(items.some((i) => i.kind === "dictation")).toBe(false);
     expect(items.some((i) => i.kind === "form-choice")).toBe(false);
   });

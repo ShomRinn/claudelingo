@@ -14,8 +14,10 @@ import Mascot from "@/components/Mascot";
 import Confetti from "@/components/Confetti";
 import AudioButton from "@/components/AudioButton";
 import type { LessonContent } from "@/lib/lesson";
+import type { LessonContentStored } from "@/lib/wordCloze";
 import type { PracticeItem } from "@/lib/lessonPractice";
 import { checkLtAnswer, checkRuAnswer } from "@/lib/typedReview";
+import { checkTyped } from "@/lib/answer";
 import { checkEnding } from "@/lib/morph/ending";
 import { checkTransformAnswer } from "@/lib/morph/transform";
 import { checkClozeAnswer } from "@/lib/morph/cloze";
@@ -44,6 +46,29 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
   const [markError, setMarkError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState(false);
+  const [clozeBusy, setClozeBusy] = useState(false);
+
+  /** Дозаработать cloze-предложения (шаг 48): кэш в content.cloze. */
+  async function generateCloze() {
+    if (state.phase !== "ready" || clozeBusy) return;
+    setClozeBusy(true);
+    const res = await fetch("/api/lesson/cloze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chapterId: Number(chapterId) }),
+    }).catch(() => null);
+    if (res?.ok) {
+      const body = await res.json();
+      setState({
+        phase: "ready",
+        data: {
+          ...state.data,
+          lesson: { ...state.data.lesson, cloze: body.cloze } as LessonContent,
+        },
+      });
+    }
+    setClozeBusy(false);
+  }
 
   const load = useCallback(async () => {
     setState({ phase: "loading" });
@@ -121,6 +146,18 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
         kind: "other",
         source: item.kind === "choice" ? "lesson-choice" : "lesson-assemble",
         payload: item.exercise,
+      };
+    } else if (item.kind === "word-cloze") {
+      body = {
+        wordId: item.wordId,
+        kind: "lexical",
+        source: "lesson-word-cloze",
+        payload: {
+          lemma: item.item.lemma,
+          ru: item.item.ru,
+          question: item.item.sentence,
+          correct: item.item.answer,
+        },
       };
     } else if (item.kind === "typed" || item.kind === "dictation") {
       body = {
@@ -220,6 +257,22 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
             placeholder="ką girdi…"
             check={(input) => checkLtAnswer(input, item.word.lemma, { dictionary })}
             correctDisplay={`${item.word.lemma} — ${item.word.ru}`}
+            onNext={(v) => finishExercise(v !== "wrong")}
+          />
+        );
+      case "word-cloze":
+        return (
+          <InputTask
+            header="Заполни пропуск"
+            prompt={
+              <div>
+                <p className="font-heading text-2xl font-semibold">{item.item.sentence}</p>
+                <p className="mt-1 text-sm text-foreground/50">{item.item.ru}</p>
+              </div>
+            }
+            placeholder="слово…"
+            check={(input) => checkTyped(input, item.item.answer, { dictionary })}
+            correctDisplay={item.item.answer}
             onNext={(v) => finishExercise(v !== "wrong")}
           />
         );
@@ -496,6 +549,18 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
             >
               {practiceLoading ? "Собираю практику…" : "К практике"}
             </button>
+            {!(state.data.lesson as LessonContentStored).cloze?.length && (
+              <button
+                type="button"
+                disabled={clozeBusy}
+                onClick={() => void generateCloze()}
+                className="mt-3 w-full rounded-xl border border-accent/40 bg-surface px-4 py-3 font-medium text-accent disabled:opacity-50"
+              >
+                {clozeBusy
+                  ? "Сочиняю cloze-предложения… это около минуты"
+                  : "✨ Дозаработать cloze-предложения"}
+              </button>
+            )}
             {state.data.chapter.status === "done" && (
               <button
                 type="button"

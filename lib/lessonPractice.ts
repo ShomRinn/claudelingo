@@ -1,4 +1,3 @@
-import type { LessonContent } from "./lesson";
 import {
   pickFormExercises,
   type FormExercise,
@@ -8,6 +7,7 @@ import { pickEndingExercises, type EndingExercise } from "./morph/ending";
 import { pickTransformTasks, type TransformTask } from "./morph/transform";
 import { pickClozeTasks, type ClozeTask } from "./morph/cloze";
 import { interleaveByCase } from "./morph/targeted";
+import { clozeFromLesson, type LessonContentStored, type WordClozeItem } from "./wordCloze";
 
 /**
  * Практика урока (редизайн блока упражнений): вместо статичных 6 —
@@ -27,6 +27,7 @@ export type PracticeItem =
   | { kind: "assemble"; exercise: { ru: string; lt: string; alternatives?: string[] } }
   | { kind: "typed"; direction: "ru_lt" | "lt_ru"; word: PracticeWordRef }
   | { kind: "dictation"; word: PracticeWordRef }
+  | { kind: "word-cloze"; item: WordClozeItem; wordId: number | null }
   | { kind: "form-choice"; exercise: FormExercise }
   | { kind: "ending"; exercise: EndingExercise }
   | { kind: "transform"; task: TransformTask }
@@ -36,11 +37,12 @@ export type PracticeWord = FormWord & { audioUrl: string | null };
 
 /** Квоты типов: 6 из кэша урока + 19 кодогенерации = 25. */
 export const PRACTICE_QUOTAS = {
-  typed: 4,
-  dictation: 4,
+  typed: 3,
+  dictation: 3,
+  wordCloze: 3,
   formChoice: 3,
   ending: 3,
-  transform: 3,
+  transform: 2,
   cloze: 2,
 } as const;
 
@@ -63,7 +65,7 @@ function ref(word: PracticeWord): PracticeWordRef {
  * Задания чередуются по типам (interleaving, как в п.47).
  */
 export function buildLessonPractice(
-  lesson: LessonContent,
+  lesson: LessonContentStored,
   words: PracticeWord[],
   rng: () => number = Math.random,
 ): PracticeItem[] {
@@ -93,6 +95,15 @@ export function buildLessonPractice(
     PRACTICE_QUOTAS.dictation,
   )) {
     items.push({ kind: "dictation", word: ref(w) });
+  }
+
+  const byLemma = new Map(words.map((w) => [w.lemma.trim().toLowerCase(), w.id]));
+  for (const item of shuffle(clozeFromLesson(lesson), rng).slice(0, PRACTICE_QUOTAS.wordCloze)) {
+    items.push({
+      kind: "word-cloze",
+      item,
+      wordId: byLemma.get(item.lemma.trim().toLowerCase()) ?? null,
+    });
   }
 
   for (const exercise of pickFormExercises(words, PRACTICE_QUOTAS.formChoice, rng)) {
