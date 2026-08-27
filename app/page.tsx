@@ -214,6 +214,7 @@ export default function Home() {
                 { href: "/drill", label: "Дрилл" },
                 { href: "/transform", label: "Трансформации" },
                 { href: "/cloze", label: "Предлоги" },
+                { href: "/mining", label: "Из учебника" },
               ].map(({ href, label }) => (
                 <Link
                   key={href}
