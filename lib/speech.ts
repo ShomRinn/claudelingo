@@ -1,3 +1,5 @@
+import { checkTyped } from "./answer";
+
 /**
  * Запись с микрофона для shadowing: MediaRecorder → blob, распознавание
  * на сервере (/api/stt, ElevenLabs Scribe). Прогрессивная надстройка:
@@ -57,6 +59,20 @@ export async function startRecording(): Promise<Recorder> {
       if (recorder.state === "recording") recorder.stop();
     },
   };
+}
+
+/**
+ * Мягкая оценка произношения (шаг 56): распознанное слово сверяется с
+ * эталоном через умную проверку; опечатка распознавания и потерянная
+ * диакритика — зачёт (микрофон и STT не идеальны).
+ */
+export function pronunciationOk(transcript: string, lemma: string): boolean {
+  // сравниваем по словам: STT может добавить служебный мусор вокруг
+  const said = transcript.trim().toLowerCase();
+  const target = lemma.split("/")[0].trim().toLowerCase();
+  if (said.includes(target)) return true;
+  // мягкий порог: опечатка распознавания или диакритика — зачёт
+  return said.split(/\s+/).some((word) => checkTyped(word, target) !== "wrong");
 }
 
 /** Блоб → транскрипт через /api/stt; null при любой ошибке. */

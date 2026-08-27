@@ -227,6 +227,7 @@ export default function Home() {
                 { href: "/mining", label: "Из учебника" },
                 { href: "/weak", label: "Слабые места" },
                 { href: "/stories", label: "Истории" },
+                { href: "/pronounce", label: "Произношение" },
               ].map(({ href, label }) => (
                 <Link
                   key={href}
