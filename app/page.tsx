@@ -178,7 +178,15 @@ export default function Home() {
                 : "Начнём с учебника"}
             </h1>
           </div>
-          <div className="flex shrink-0 gap-2">
+          <div className="flex shrink-0 items-center gap-2">
+            <Link
+              href="/stats"
+              aria-label="Статистика"
+              title="Статистика"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-surface shadow-sm transition-colors hover:bg-accent/10"
+            >
+              <span aria-hidden>📈</span>
+            </Link>
             {mistakeCount > 0 && (
               <Link
                 href="/mistakes"
