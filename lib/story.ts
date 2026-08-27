@@ -2,8 +2,10 @@ import { z } from "zod";
 import { buildKnownForms, ltTokens } from "./mining";
 
 /**
- * Истории (шаг 55): короткий текст 60–120 слов из пройденной лексики,
- * параллельный перевод по абзацам, вопросы на понимание.
+ * Истории (шаг 55): короткий текст ~80–110 слов из пройденной лексики,
+ * параллельный перевод по абзацам, вопросы на понимание. Жёсткие рамки
+ * схемы шире цели (50–140), чтобы недобор пары слов не выбрасывал
+ * оплаченную генерацию.
  */
 
 export const storyContentSchema = z
@@ -35,10 +37,10 @@ export const storyContentSchema = z
   })
   .superRefine((story, ctx) => {
     const words = story.paragraphs.flatMap((p) => ltTokens(p.lt)).length;
-    if (words < 60 || words > 130) {
+    if (words < 50 || words > 140) {
       ctx.addIssue({
         code: "custom",
-        message: `история должна быть 60–120 слов, получилось ${words}`,
+        message: `история должна быть 50–140 слов, получилось ${words}`,
         path: ["paragraphs"],
       });
     }

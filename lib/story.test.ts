@@ -31,15 +31,28 @@ describe("storyContentSchema", () => {
     { question: "Где он живёт?", options: ["a", "b", "c", "d"], correct: 1 },
   ];
 
-  it("60–120 слов проходят, меньше и больше — нет", () => {
+  it("50–140 слов проходят, меньше и больше — нет", () => {
     expect(
       storyContentSchema.parse({ title: "История", paragraphs: [paragraph(40), paragraph(40)], questions }),
     ).toBeTruthy();
     expect(() =>
       storyContentSchema.parse({ title: "История", paragraphs: [paragraph(20), paragraph(20)], questions }),
-    ).toThrow("60–120");
+    ).toThrow("50–140");
     expect(() =>
       storyContentSchema.parse({ title: "История", paragraphs: [paragraph(80), paragraph(80)], questions }),
-    ).toThrow("60–120");
+    ).toThrow("50–140");
+  });
+
+  it("регресс: 58 слов (реальный ответ модели) — валидная история, деньги не теряются", () => {
+    expect(
+      storyContentSchema.parse({ title: "История", paragraphs: [paragraph(29), paragraph(29)], questions }),
+    ).toBeTruthy();
+    // и ровно на границах
+    expect(
+      storyContentSchema.parse({ title: "История", paragraphs: [paragraph(25), paragraph(25)], questions }),
+    ).toBeTruthy();
+    expect(
+      storyContentSchema.parse({ title: "История", paragraphs: [paragraph(70), paragraph(70)], questions }),
+    ).toBeTruthy();
   });
 });

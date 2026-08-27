@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { after } from "next/server";
+import { z } from "zod";
 import { getSupabase } from "@/lib/supabase";
 import { complete } from "@/lib/llm";
 import { MAX_TOKENS, MODELS } from "@/lib/config";
@@ -60,7 +61,7 @@ export async function POST() {
     'Напиши КОРОТКУЮ историю на литовском и верни СТРОГО один JSON без markdown: {"title": "название по-русски", "paragraphs": [{"lt": "абзац", "ru": "перевод"}], "questions": [{"question": "...", "options": [4 варианта], "correct": индекс}]}.',
     "",
     "Требования:",
-    "- 60–120 слов литовского текста суммарно, 2–4 коротких абзаца.",
+    "- Целься в 80–110 слов литовского текста суммарно (меньше 50 или больше 140 — брак), 2–4 коротких абзаца. Перед ответом пересчитай слова.",
     "- Лексика — ПРЕИМУЩЕСТВЕННО из списка изученных слов; допускается служебный минимум и несколько прозрачных слов. Грамматика — только пройденные темы.",
     "- Сюжет простой и живой, контекст Вильнюса. Настоящее время, если прошедшее не пройдено.",
     "- 2–3 вопроса на ПОНИМАНИЕ по-русски, ровно один верный вариант, ответ следует из текста.",
@@ -82,11 +83,11 @@ export async function POST() {
       ? `${userPrompt}\n\nПредыдущая версия содержала ошибки:\n- ${validationErrors.join("\n- ")}\nНапиши заново без них.`
       : userPrompt;
     let lastError = "";
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < 3; attempt++) {
       const prompt =
         attempt === 0
           ? base
-          : `${base}\n\nТвой прошлый ответ не прошёл проверку формата: ${lastError}\nИсправь и верни корректный JSON.`;
+          : `${base}\n\nТвой прошлый ответ не прошёл проверку: ${lastError}\nИсправь ровно это и верни корректный JSON.`;
       const raw = await complete({
         model: MODELS.generator,
         system,
@@ -105,7 +106,15 @@ export async function POST() {
         }
         return parsed;
       } catch (e) {
-        lastError = e instanceof Error ? e.message : String(e);
+        // человекочитаемый фидбек вместо JSON-дампа ZodError — модель
+        // должна понять, что чинить, а не разбирать issues-массив
+        lastError =
+          e instanceof z.ZodError
+            ? e.issues.map((i) => i.message).join("; ")
+            : e instanceof Error
+              ? e.message
+              : String(e);
+        console.error(`[api/story] попытка ${attempt + 1} отклонена: ${lastError}`);
       }
     }
     throw new Error(`Модель не вернула валидную историю: ${lastError.slice(0, 300)}`);

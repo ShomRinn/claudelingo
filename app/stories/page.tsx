@@ -12,7 +12,8 @@ type State =
   | { phase: "loading" }
   | { phase: "empty" }
   | { phase: "generating" }
-  | { phase: "error"; message: string }
+  // retry: какой шаг провалился — от этого зависит, что повторяет кнопка
+  | { phase: "error"; message: string; retry: "load" | "generate" }
   | { phase: "ready"; story: StoryContent; validated: boolean };
 
 export default function StoriesPage() {
@@ -40,7 +41,7 @@ export default function StoriesPage() {
   const load = useCallback(async () => {
     const res = await fetch("/api/story").catch(() => null);
     if (!res?.ok) {
-      setState({ phase: "error", message: "Не удалось загрузить историю." });
+      setState({ phase: "error", message: "Не удалось загрузить историю.", retry: "load" });
       return;
     }
     apply(await res.json());
@@ -58,7 +59,11 @@ export default function StoriesPage() {
     const res = await fetch("/api/story", { method: "POST" }).catch(() => null);
     if (!res?.ok) {
       const body = await res?.json().catch(() => null);
-      setState({ phase: "error", message: body?.error ?? "Не удалось сочинить историю." });
+      setState({
+        phase: "error",
+        message: body?.error ?? "Не удалось сочинить историю.",
+        retry: "generate",
+      });
       return;
     }
     apply(await res.json());
@@ -101,13 +106,32 @@ export default function StoriesPage() {
         {state.phase === "error" && (
           <div className="mt-6 rounded-2xl border border-danger/30 bg-danger/5 p-5">
             <p className="text-sm text-danger">{state.message}</p>
-            <button
-              type="button"
-              onClick={() => void load()}
-              className="mt-3 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-ink"
-            >
-              Обновить
-            </button>
+            {state.retry === "generate" ? (
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void generate()}
+                  className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-ink"
+                >
+                  Сочинить заново
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void load()}
+                  className="rounded-lg bg-foreground/5 px-4 py-2 text-sm font-medium text-foreground/70 hover:bg-foreground/10"
+                >
+                  Открыть последнюю историю
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void load()}
+                className="mt-3 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-ink"
+              >
+                Обновить
+              </button>
+            )}
           </div>
         )}
 
