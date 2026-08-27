@@ -9,13 +9,15 @@ import AudioButton from "@/components/AudioButton";
 import type { SrsRating } from "@/lib/srs";
 import { damerauLevenshtein, diffLetters, type TypedVerdict } from "@/lib/answer";
 import { checkLtAnswer, checkRuAnswer, verdictToRating } from "@/lib/typedReview";
+import InputTask from "@/components/InputTask";
 import {
   advanceSession,
-  createSession,
+  buildGraduatedQueue,
   currentItem,
   isDone,
   remainingCount,
   type Session,
+  type ShowItem,
 } from "@/lib/session";
 import {
   DEFAULT_SETTINGS,
@@ -31,7 +33,10 @@ type VocabWord = {
   example: string | null;
   audio_url: string | null;
   has_table: boolean;
+  state: string;
 };
+
+type Show = ShowItem<VocabWord>;
 
 type VocabStats = {
   total: number;
@@ -45,7 +50,7 @@ type State =
   | { phase: "error"; message: string }
   | {
       phase: "ready";
-      session: Session<VocabWord>;
+      session: Session<Show>;
       stats: VocabStats;
       dictionary: string[];
     };
@@ -56,7 +61,15 @@ type Direction = "lt_ru" | "ru_lt";
 const SESSION_STORAGE_KEY = "vocab-session-v1";
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
-function persistSession(session: Session<VocabWord> | null) {
+type SavedShow = {
+  id: number;
+  wordId: number;
+  mode: Show["mode"];
+  stage: number | null;
+  final: boolean;
+};
+
+function persistSession(session: Session<Show> | null) {
   try {
     if (!session || session.queue.length === 0) {
       localStorage.removeItem(SESSION_STORAGE_KEY);
@@ -64,7 +77,15 @@ function persistSession(session: Session<VocabWord> | null) {
       localStorage.setItem(
         SESSION_STORAGE_KEY,
         JSON.stringify({
-          queueIds: session.queue.map((w) => w.id),
+          shows: session.queue.map(
+            (s): SavedShow => ({
+              id: s.id,
+              wordId: s.word.id,
+              mode: s.mode,
+              stage: s.stage,
+              final: s.final,
+            }),
+          ),
           relearningIds: session.relearningIds,
           savedAt: Date.now(),
         }),
@@ -75,27 +96,42 @@ function persistSession(session: Session<VocabWord> | null) {
   }
 }
 
-function restoreSession(due: VocabWord[]): Session<VocabWord> {
+/** Свежая градуированная очередь: новые слова — тройками показов (п.50). */
+function freshQueue(due: VocabWord[]): Session<Show> {
+  const fresh = due.filter((w) => w.state === "new");
+  const reviews = due.filter((w) => w.state !== "new");
+  return { queue: buildGraduatedQueue(reviews, fresh), relearningIds: [] };
+}
+
+function restoreSession(due: VocabWord[]): Session<Show> {
   try {
     const raw = localStorage.getItem(SESSION_STORAGE_KEY);
     if (raw) {
       const saved = JSON.parse(raw) as {
-        queueIds: number[];
+        shows?: SavedShow[];
         relearningIds: number[];
         savedAt: number;
       };
-      if (Date.now() - saved.savedAt < SESSION_TTL_MS) {
+      if (saved.shows && Date.now() - saved.savedAt < SESSION_TTL_MS) {
         const byId = new Map(due.map((w) => [w.id, w]));
-        const restored = saved.queueIds
-          .map((id) => byId.get(id))
-          .filter((w): w is VocabWord => Boolean(w));
+        const restored = saved.shows
+          .map((s): Show | null => {
+            const word = byId.get(s.wordId);
+            return word ? { id: s.id, word, mode: s.mode, stage: s.stage, final: s.final } : null;
+          })
+          .filter((s): s is Show => s !== null);
         // due-слова, которых не было в сохранённой очереди, — в конец
-        const restoredIds = new Set(restored.map((w) => w.id));
-        const appended = due.filter((w) => !restoredIds.has(w.id));
+        const restoredWordIds = new Set(restored.map((s) => s.word.id));
+        const leftovers = due.filter((w) => !restoredWordIds.has(w.id));
+        const appended = buildGraduatedQueue(
+          leftovers.filter((w) => w.state !== "new"),
+          leftovers.filter((w) => w.state === "new"),
+        );
         if (restored.length > 0) {
+          const showIds = new Set(restored.map((s) => s.id));
           return {
             queue: [...restored, ...appended],
-            relearningIds: saved.relearningIds.filter((id) => byId.has(id)),
+            relearningIds: saved.relearningIds.filter((id) => showIds.has(id)),
           };
         }
       }
@@ -103,7 +139,7 @@ function restoreSession(due: VocabWord[]): Session<VocabWord> {
   } catch {
     // битые данные — начинаем свежую сессию
   }
-  return createSession(due);
+  return freshQueue(due);
 }
 
 const VERDICT_TEXT: Record<TypedVerdict, { text: string; classes: string }> = {
@@ -184,18 +220,22 @@ export default function VocabPage() {
 
   const direction: Direction = answeredCount % 2 === 0 ? "lt_ru" : "ru_lt";
 
+  // текущий показ: градуированный (п.50) диктует режим, обычный — по тумблеру
+  const show = state.phase === "ready" ? currentItem(state.session) : null;
+  const word = show?.word ?? null;
+  const effMode: "flip" | "typed" | "dictation" = show?.mode ?? mode;
+
   // автоозвучка литовской стороны (лицевая сторона flip-карточки),
   // только если аудио уже в кэше — генерацию не ждём
-  const currentId = state.phase === "ready" ? (currentItem(state.session)?.id ?? null) : null;
-  const currentAudioUrl =
-    state.phase === "ready" ? (currentItem(state.session)?.audio_url ?? null) : null;
+  const currentShowId = show?.id ?? null;
+  const currentAudioUrl = word?.audio_url ?? null;
   useEffect(() => {
-    if (mode !== "flip" || !settings.autoPlay || !currentAudioUrl) return;
+    if (effMode !== "flip" || !settings.autoPlay || !currentAudioUrl) return;
     const audio = new Audio(currentAudioUrl);
     audio.play().catch(() => {
       // браузер блокирует автоплей до первого взаимодействия — молчим
     });
-  }, [currentId, currentAudioUrl, mode, settings.autoPlay]);
+  }, [currentShowId, currentAudioUrl, effMode, settings.autoPlay]);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/vocab").catch(() => null);
@@ -229,37 +269,42 @@ export default function VocabPage() {
 
   async function submitRating(rating: SrsRating) {
     if (state.phase !== "ready" || busy) return;
-    const word = currentItem(state.session);
-    if (!word) return;
+    const current = currentItem(state.session);
+    if (!current) return;
+    const w = current.word;
     setBusy(true);
-    const res = await fetch("/api/review", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        wordId: word.id,
-        rating,
-        direction: mode === "typed" ? direction : "lt_ru",
-      }),
-    }).catch(() => null);
-    if (!res?.ok) {
-      setBusy(false);
-      setState({ phase: "error", message: "Не удалось сохранить ответ. Обнови страницу." });
-      return;
+    // градуированный промежуточный показ (п.50) в FSRS не пишется —
+    // слово уходит в долгую память только с последнего показа тройки
+    if (current.final) {
+      const res = await fetch("/api/review", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          wordId: w.id,
+          rating,
+          direction: effMode === "typed" && direction === "ru_lt" ? "ru_lt" : "lt_ru",
+        }),
+      }).catch(() => null);
+      if (!res?.ok) {
+        setBusy(false);
+        setState({ phase: "error", message: "Не удалось сохранить ответ. Обнови страницу." });
+        return;
+      }
     }
-    if (rating === "again") {
+    if (rating === "again" && current.final) {
       // промах — в очередь ошибок; не блокируем сессию
       void fetch("/api/mistake", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          wordId: word.id,
+          wordId: w.id,
           kind: "lexical",
-          source: mode === "typed" ? `typed-${direction}` : "flashcard",
+          source: effMode === "typed" ? `typed-${direction}` : "flashcard",
           payload: {
-            lemma: word.lemma,
-            ru: word.ru,
-            example: word.example,
-            answered: mode === "typed" ? typedInput : undefined,
+            lemma: w.lemma,
+            ru: w.ru,
+            example: w.example,
+            answered: effMode !== "flip" ? typedInput : undefined,
           },
         }),
       }).catch(() => null);
@@ -285,7 +330,6 @@ export default function VocabPage() {
 
   function checkTypedAnswer() {
     if (state.phase !== "ready" || typedVerdict !== null) return;
-    const word = currentItem(state.session);
     if (!word || typedInput.trim().length === 0) return;
     setTypedVerdict(
       direction === "lt_ru"
@@ -295,8 +339,8 @@ export default function VocabPage() {
   }
 
   /** Ближайший к вводу вариант эталона — для подсветки отличий. */
-  function closestExpected(word: VocabWord): string {
-    const source = direction === "lt_ru" ? word.ru.replace(/\([^)]*\)/gu, "") : word.lemma;
+  function closestExpected(w: VocabWord): string {
+    const source = direction === "lt_ru" ? w.ru.replace(/\([^)]*\)/gu, "") : w.lemma;
     const variants = source
       .split("/")
       .map((s) => s.trim())
@@ -421,7 +465,7 @@ export default function VocabPage() {
           </div>
         )}
 
-        {state.phase === "ready" && currentItem(state.session) && (
+        {show && !show.mode && (
           <div className="mt-4 flex justify-center gap-1 rounded-full bg-foreground/5 p-1 text-sm">
             {(
               [
@@ -442,10 +486,42 @@ export default function VocabPage() {
             ))}
           </div>
         )}
+        {show?.mode && (
+          <p className="mt-4 text-center text-xs font-medium tracking-wide text-accent uppercase">
+            Новое слово · показ {(show.stage ?? 0) + 1} из 3
+          </p>
+        )}
 
-        {state.phase === "ready" && currentItem(state.session) && mode === "typed" && (
+        {show?.mode === "typed" && word && (
+          <div key={`grad-typed-${show.id}-${answeredCount}`} className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm">
+            <InputTask
+              header="Впиши по-литовски"
+              prompt={<p className="font-heading text-3xl font-semibold">{word.ru}</p>}
+              placeholder="žodis…"
+              check={(input) => checkLtAnswer(input, word.lemma, { dictionary: state.phase === "ready" ? state.dictionary : [] })}
+              correctDisplay={word.lemma}
+              onNext={(v) => void submitRating(verdictToRating(v))}
+            />
+          </div>
+        )}
+
+        {show?.mode === "dictation" && word && (
+          <div key={`grad-dict-${show.id}-${answeredCount}`} className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm">
+            <InputTask
+              header="Диктант · напиши, что слышишь"
+              prompt={<p className="text-4xl">🎧</p>}
+              audioUrl={word.audio_url}
+              placeholder="ką girdi…"
+              check={(input) => checkLtAnswer(input, word.lemma, { dictionary: state.phase === "ready" ? state.dictionary : [] })}
+              correctDisplay={`${word.lemma} — ${word.ru}`}
+              onNext={(v) => void submitRating(verdictToRating(v))}
+            />
+          </div>
+        )}
+
+        {word && !show?.mode && mode === "typed" && (
           <div
-            key={`typed-${currentItem(state.session)!.id}-${answeredCount}`}
+            key={`typed-${show!.id}-${answeredCount}`}
             className="card-enter mt-4"
           >
             <div className="rounded-2xl bg-surface p-8 text-center shadow-sm">
@@ -454,8 +530,8 @@ export default function VocabPage() {
               </p>
               <p className="mt-3 font-heading text-3xl font-semibold">
                 {direction === "lt_ru"
-                  ? currentItem(state.session)!.lemma
-                  : currentItem(state.session)!.ru}
+                  ? word!.lemma
+                  : word!.ru}
               </p>
               {settings.productionEffect && typedVerdict === null && (
                 <p className="mt-2 text-xs text-foreground/45">
@@ -489,7 +565,7 @@ export default function VocabPage() {
                   </p>
                   {typedVerdict !== "correct" && (
                     <p className="mt-2 text-center font-mono text-lg">
-                      {diffLetters(typedInput, closestExpected(currentItem(state.session)!)).map(
+                      {diffLetters(typedInput, closestExpected(word!)).map(
                         (op, i) => {
                           if (op.type === "same")
                             return <span key={i}>{op.char}</span>;
@@ -518,8 +594,8 @@ export default function VocabPage() {
                     Правильно:{" "}
                     <span className="font-medium text-foreground">
                       {direction === "lt_ru"
-                        ? currentItem(state.session)!.ru
-                        : currentItem(state.session)!.lemma}
+                        ? word!.ru
+                        : word!.lemma}
                     </span>
                   </p>
                   <div className="mt-4 grid grid-cols-4 gap-2">
@@ -545,13 +621,13 @@ export default function VocabPage() {
           </div>
         )}
 
-        {state.phase === "ready" && currentItem(state.session) && mode === "flip" && (
+        {word && effMode === "flip" && (
           <div
-            key={`flip-${currentItem(state.session)!.id}-${answeredCount}`}
+            key={`flip-${show!.id}-${answeredCount}`}
             className="card-enter relative mt-4"
           >
             <AudioButton
-              wordId={currentItem(state.session)!.id}
+              wordId={word!.id}
               className="absolute top-3 right-3 z-10"
             />
             <div className="flip-scene">
@@ -564,7 +640,7 @@ export default function VocabPage() {
               >
                 <div className="flip-face flex min-h-56 w-full cursor-pointer flex-col items-center justify-center rounded-2xl bg-surface p-8 text-center shadow-sm">
                   <span className="font-heading text-4xl font-semibold">
-                    {currentItem(state.session)!.lemma}
+                    {word!.lemma}
                   </span>
                   <span className="mt-4 text-sm text-foreground/40">
                     тапни, чтобы перевернуть
@@ -572,19 +648,19 @@ export default function VocabPage() {
                 </div>
                 <div className="flip-face flip-back flex min-h-56 w-full cursor-pointer flex-col items-center justify-center rounded-2xl bg-surface p-8 text-center shadow-sm">
                   <span className="text-sm text-foreground/40">
-                    {currentItem(state.session)!.lemma}
+                    {word!.lemma}
                   </span>
                   <span className="mt-2 font-heading text-3xl font-semibold">
-                    {currentItem(state.session)!.ru}
+                    {word!.ru}
                   </span>
-                  {currentItem(state.session)!.example && (
+                  {word!.example && (
                     <span className="mt-3 text-sm text-foreground/60 italic">
-                      {currentItem(state.session)!.example}
+                      {word!.example}
                     </span>
                   )}
-                  {currentItem(state.session)!.has_table && (
+                  {word!.has_table && (
                     <Link
-                      href={`/table/${currentItem(state.session)!.id}`}
+                      href={`/table/${word!.id}`}
                       onClick={(e) => e.stopPropagation()}
                       className="mt-3 text-sm font-medium text-accent hover:underline"
                     >

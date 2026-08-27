@@ -68,3 +68,67 @@ export function advanceSession<T extends { id: number }>(
       : session.relearningIds,
   };
 }
+
+/**
+ * Градуированное повторение (шаг 50, Pimsleur): новое слово после первого
+ * показа всплывает в той же сессии ещё дважды с нарастающими зазорами
+ * (~1 мин, ~5 мин, ~15 мин — в позициях очереди), каждый раз другим
+ * режимом: узнавание → ввод → диктант. В FSRS уходит только последний показ.
+ */
+export const GRADUATION_MODES = ["flip", "typed", "dictation"] as const;
+export type GraduationMode = (typeof GRADUATION_MODES)[number];
+
+/** Зазоры между показами одного слова, в позициях очереди. */
+export const GRADUATION_GAPS = [3, 8, 15] as const;
+
+export type ShowItem<T extends { id: number }> = {
+  /** уникальный id ПОКАЗА (слово может показываться трижды) */
+  id: number;
+  word: T;
+  /** null — обычная карточка повторения (режим выбирает страница) */
+  mode: GraduationMode | null;
+  stage: number | null;
+  /** после этого показа ответ уходит в FSRS */
+  final: boolean;
+};
+
+function insertAt<T>(list: T[], index: number, item: T): T[] {
+  const i = Math.min(Math.max(index, 0), list.length);
+  return [...list.slice(0, i), item, ...list.slice(i)];
+}
+
+/**
+ * Очередь показов: повторяемые слова — по одному финальному показу,
+ * новые — тройка градуированных показов с нарастающими зазорами.
+ * id показа = word.id * 10 + номер показа (0 — обычный).
+ */
+export function buildGraduatedQueue<T extends { id: number }>(
+  reviews: T[],
+  freshWords: T[],
+  gaps: readonly number[] = GRADUATION_GAPS,
+): ShowItem<T>[] {
+  let queue: ShowItem<T>[] = reviews.map((word) => ({
+    id: word.id * 10,
+    word,
+    mode: null,
+    stage: null,
+    final: true,
+  }));
+
+  freshWords.forEach((word, wordIndex) => {
+    // первые показы новых слов распределяем по началу очереди
+    let position = Math.min(wordIndex * 2, queue.length);
+    GRADUATION_MODES.forEach((mode, stage) => {
+      queue = insertAt(queue, position, {
+        id: word.id * 10 + 1 + stage,
+        word,
+        mode,
+        stage,
+        final: stage === GRADUATION_MODES.length - 1,
+      });
+      position = position + 1 + (gaps[stage] ?? gaps[gaps.length - 1]);
+    });
+  });
+
+  return queue;
+}

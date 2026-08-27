@@ -6,6 +6,8 @@ import {
   isDone,
   remainingCount,
   REQUEUE_GAP,
+  buildGraduatedQueue,
+  GRADUATION_GAPS,
 } from "./session";
 
 const items = (n: number) => Array.from({ length: n }, (_, i) => ({ id: i + 1 }));
@@ -65,5 +67,48 @@ describe("session queue — relearning steps", () => {
     const s = createSession(items(0));
     expect(advanceSession(s, "good")).toEqual(s);
     expect(currentItem(s)).toBeNull();
+  });
+});
+
+describe("buildGraduatedQueue (шаг 50)", () => {
+  const word = (id: number) => ({ id, lemma: `w${id}` });
+
+  it("новое слово всплывает 3 раза с нарастающими зазорами и разными режимами", () => {
+    const reviews = Array.from({ length: 40 }, (_, i) => word(100 + i));
+    const queue = buildGraduatedQueue(reviews, [word(1)]);
+    const shows = queue
+      .map((s, i) => ({ ...s, index: i }))
+      .filter((s) => s.word.id === 1);
+    expect(shows).toHaveLength(3);
+    expect(shows.map((s) => s.mode)).toEqual(["flip", "typed", "dictation"]);
+    const gap1 = shows[1].index - shows[0].index;
+    const gap2 = shows[2].index - shows[1].index;
+    expect(gap1).toBe(GRADUATION_GAPS[0] + 1);
+    expect(gap2).toBe(GRADUATION_GAPS[1] + 1);
+    expect(gap2).toBeGreaterThan(gap1); // интервалы нарастают
+    expect(shows.map((s) => s.final)).toEqual([false, false, true]);
+    // id показов уникальны
+    expect(new Set(queue.map((s) => s.id)).size).toBe(queue.length);
+  });
+
+  it("несколько новых слов не слипаются: первые показы распределены", () => {
+    const reviews = Array.from({ length: 30 }, (_, i) => word(100 + i));
+    const queue = buildGraduatedQueue(reviews, [word(1), word(2), word(3)]);
+    const first = (id: number) => queue.findIndex((s) => s.word.id === id && s.stage === 0);
+    expect(first(1)).toBeLessThan(first(2));
+    expect(first(2)).toBeLessThan(first(3));
+    // каждому слову — ровно три показа
+    for (const id of [1, 2, 3]) {
+      expect(queue.filter((s) => s.word.id === id)).toHaveLength(3);
+    }
+  });
+
+  it("короткая очередь: показы клампятся в конец, но все присутствуют", () => {
+    const queue = buildGraduatedQueue([], [word(1)]);
+    expect(queue).toHaveLength(3);
+    expect(queue.map((s) => s.mode)).toEqual(["flip", "typed", "dictation"]);
+    // обычные показы совместимы с advanceSession
+    const session = createSession(queue);
+    expect(currentItem(session)!.mode).toBe("flip");
   });
 });
