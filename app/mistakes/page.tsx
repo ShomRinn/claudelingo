@@ -160,7 +160,9 @@ export default function MistakesPage() {
                 осталось: {remainingCount(state.session)}
               </span>
             )}
-            {allMistakes.length > 0 && (
+            {/* кнопка нужна и на пустом списке: иначе из режима правки
+                не выйти, когда удалил последнюю ошибку */}
+            {(manage || allMistakes.length > 0) && (
               <button
                 type="button"
                 onClick={() => setManage((v) => !v)}
