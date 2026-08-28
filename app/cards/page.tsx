@@ -85,12 +85,16 @@ export default function CardsPage() {
     for (const w of words) if (!seen.includes(w.topic)) seen.push(w.topic);
     return seen;
   }, [words]);
+  // удалённая или переименованная тема не должна оставаться в выборе:
+  // иначе колода молча становится пустой
+  const activeTopics = useMemo(
+    () => new Set([...selectedTopics].filter((t) => topics.includes(t))),
+    [selectedTopics, topics],
+  );
   const filtered = useMemo(
     () =>
-      selectedTopics.size === 0
-        ? words
-        : words.filter((w) => selectedTopics.has(w.topic)),
-    [words, selectedTopics],
+      activeTopics.size === 0 ? words : words.filter((w) => activeTopics.has(w.topic)),
+    [words, activeTopics],
   );
   const dictionary = useMemo(() => words.map((w) => w.lemma), [words]);
 
@@ -183,7 +187,7 @@ export default function CardsPage() {
     }`;
   }
 
-  const sessionKey = `${[...selectedTopics].sort().join("|")}::${[...views].sort().join("|")}::${filtered.length}`;
+  const sessionKey = `${[...activeTopics].sort().join("|")}::${[...views].sort().join("|")}::${filtered.length}`;
 
   return (
     <main className="flex flex-1 justify-center p-6">
@@ -389,7 +393,7 @@ export default function CardsPage() {
                 name: t,
                 count: words.filter((w) => w.topic === t).length,
               }))}
-              selected={selectedTopics}
+              selected={activeTopics}
               multi
               onChange={setSelectedTopics}
             />
