@@ -16,6 +16,11 @@ import AudioButton from "@/components/AudioButton";
 import type { LessonContent } from "@/lib/lesson";
 import type { LessonContentStored } from "@/lib/wordCloze";
 import type { PracticeItem } from "@/lib/lessonPractice";
+import {
+  parseSavedPractice,
+  practiceKey,
+  serializePractice,
+} from "@/lib/practiceSession";
 import { checkLtAnswer, checkRuAnswer } from "@/lib/typedReview";
 import { checkTyped } from "@/lib/answer";
 import { checkEnding } from "@/lib/morph/ending";
@@ -70,6 +75,14 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
     setClozeBusy(false);
   }
 
+  // динамическая практика (~25 заданий большинства типов)
+  const [practice, setPractice] = useState<{
+    items: PracticeItem[];
+    dictionary: string[];
+  } | null>(null);
+  const [practiceLoading, setPracticeLoading] = useState(false);
+  const [practiceError, setPracticeError] = useState(false);
+
   const load = useCallback(async () => {
     setState({ phase: "loading" });
     let res: Response;
@@ -92,6 +105,17 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
       return;
     }
     setState({ phase: "ready", data: await res.json() });
+    // восстановление незаконченной практики (случайно закрытая вкладка)
+    try {
+      const saved = parseSavedPractice(localStorage.getItem(practiceKey(chapterId)), Date.now());
+      if (saved) {
+        setPractice({ items: saved.items, dictionary: saved.dictionary });
+        setExerciseIndex(saved.index);
+        setCorrectCount(saved.correct);
+      }
+    } catch {
+      // битые данные — начнём практику заново
+    }
     // id слов из словаря — для кнопок озвучки в списке слов (единый кэш)
     const vocabRes = await fetch("/api/vocab").catch(() => null);
     if (vocabRes?.ok) {
@@ -117,13 +141,28 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
     void load();
   }, [load, chapterId]);
 
-  // динамическая практика (~25 заданий большинства типов)
-  const [practice, setPractice] = useState<{
-    items: PracticeItem[];
-    dictionary: string[];
-  } | null>(null);
-  const [practiceLoading, setPracticeLoading] = useState(false);
-  const [practiceError, setPracticeError] = useState(false);
+  /** Сохранить позицию в localStorage — случайное закрытие вкладки не теряет прогресс. */
+  const persistPractice = useCallback(
+    (p: { items: PracticeItem[]; dictionary: string[] }, index: number, correct: number) => {
+      try {
+        localStorage.setItem(
+          practiceKey(chapterId),
+          serializePractice({ ...p, index, correct }, Date.now()),
+        );
+      } catch {
+        // localStorage недоступен — сессия просто не переживёт закрытие
+      }
+    },
+    [chapterId],
+  );
+
+  const clearPractice = useCallback(() => {
+    try {
+      localStorage.removeItem(practiceKey(chapterId));
+    } catch {
+      // некритично
+    }
+  }, [chapterId]);
 
   async function startPractice() {
     setPracticeLoading(true);
@@ -135,9 +174,16 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
       return;
     }
     const body = await res.json();
-    setPractice({ items: body.items ?? [], dictionary: body.dictionary ?? [] });
+    const fresh = { items: body.items ?? [], dictionary: body.dictionary ?? [] };
+    setPractice(fresh);
     setExerciseIndex(0);
     setCorrectCount(0);
+    setMode("exercises");
+    persistPractice(fresh, 0, 0);
+  }
+
+  /** Продолжить восстановленную сессию с того же места. */
+  function resumePractice() {
     setMode("exercises");
   }
 
@@ -207,6 +253,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
   }
 
   function finishExercise(wasCorrect: boolean) {
+    const nextCorrect = correctCount + (wasCorrect ? 1 : 0);
     if (wasCorrect) {
       setCorrectCount((n) => n + 1);
     } else {
@@ -214,8 +261,10 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
     }
     if (exerciseIndex + 1 >= items.length) {
       setMode("finished");
+      clearPractice(); // сессия закончена — восстанавливать нечего
     } else {
       setExerciseIndex((i) => i + 1);
+      if (practice) persistPractice(practice, exerciseIndex + 1, nextCorrect);
     }
   }
 
@@ -409,11 +458,9 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
         {mode === "exercises" ? (
           <button
             type="button"
-            onClick={() => {
-              setMode("lesson");
-              setExerciseIndex(0);
-              setCorrectCount(0);
-            }}
+            // прогресс не сбрасывается: сессия ждёт в localStorage,
+            // кнопка на странице урока предложит продолжить
+            onClick={() => setMode("lesson")}
             className="text-sm text-foreground/70 hover:text-foreground"
           >
             ← К уроку
@@ -470,6 +517,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
               type="button"
               onClick={() => {
                 setMode("lesson");
+                setPractice(null);
                 setExerciseIndex(0);
                 setCorrectCount(0);
               }}
@@ -546,14 +594,34 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
               </ul>
             </section>
 
-            <button
-              type="button"
-              onClick={() => void startPractice()}
-              disabled={practiceLoading}
-              className="mt-8 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink disabled:opacity-40"
-            >
-              {practiceLoading ? "Собираю практику…" : "К практике"}
-            </button>
+            {practice && items.length > 0 ? (
+              <>
+                <button
+                  type="button"
+                  onClick={resumePractice}
+                  className="mt-8 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
+                >
+                  Продолжить практику ({exerciseIndex + 1} из {items.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void startPractice()}
+                  disabled={practiceLoading}
+                  className="mt-3 w-full text-sm text-foreground/70 hover:text-foreground disabled:opacity-40"
+                >
+                  {practiceLoading ? "Собираю новую практику…" : "Начать практику заново"}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void startPractice()}
+                disabled={practiceLoading}
+                className="mt-8 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink disabled:opacity-40"
+              >
+                {practiceLoading ? "Собираю практику…" : "К практике"}
+              </button>
+            )}
             {practiceError && (
               <p className="mt-2 text-sm text-danger">
                 Не удалось собрать практику. Попробуй ещё раз.
