@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Spinner from "@/components/Spinner";
 import Mascot from "@/components/Mascot";
@@ -14,7 +14,22 @@ import {
   remainingCount,
   type Session,
 } from "@/lib/session";
+import InputTask from "@/components/InputTask";
 import { routeMistakes, type MistakeLike, type MorphTarget } from "@/lib/mistakeRouting";
+import { CASE_QUESTIONS } from "@/lib/morph/types";
+import { checkLtAnswer } from "@/lib/typedReview";
+import { checkTyped } from "@/lib/answer";
+
+type VocabEntry = { lemma: string; ru: string };
+
+function shuffled<T>(list: T[]): T[] {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
 
 type Mistake = MistakeLike;
 
@@ -39,11 +54,12 @@ function mistakeAnswerText(m: Mistake): string {
 export default function MistakesPage() {
   const [state, setState] = useState<State>({ phase: "loading" });
   const [morphTargets, setMorphTargets] = useState<MorphTarget[]>([]);
-  const [flipped, setFlipped] = useState(false);
   const [attempt, setAttempt] = useState(0);
   // режим правки: список всех неотработанных ошибок с ✓/🗑
   const [manage, setManage] = useState(false);
   const [allMistakes, setAllMistakes] = useState<Mistake[]>([]);
+  // словарь: варианты-обманки для выбора и подсказка проверке ввода
+  const [vocab, setVocab] = useState<VocabEntry[]>([]);
   const [manageBusy, setManageBusy] = useState(false);
   const [manageError, setManageError] = useState<string | null>(null);
 
@@ -55,6 +71,11 @@ export default function MistakesPage() {
     }
     const body = await res.json();
     setAllMistakes(body.mistakes as Mistake[]);
+    const vocabRes = await fetch("/api/vocab").catch(() => null);
+    if (vocabRes?.ok) {
+      const vb = await vocabRes.json();
+      setVocab((vb.words as VocabEntry[]).map((w) => ({ lemma: w.lemma, ru: w.ru })));
+    }
     // взвешивание (шаг 47): лексика — карточками + слово в повторы,
     // морфология — целевыми дриллами по парадигме
     const routed = routeMistakes(body.mistakes as Mistake[]);
@@ -106,7 +127,6 @@ export default function MistakesPage() {
       }
     }
     const next = advanceSession(state.session, correct ? "good" : "again");
-    setFlipped(false);
     setAttempt((n) => n + 1);
     if (isDone(next)) {
       setState({ phase: "done" });
@@ -141,11 +161,54 @@ export default function MistakesPage() {
     }
     // перезагрузка очереди: счётчики и сессия должны сойтись с БД
     setState({ phase: "loading" });
-    setFlipped(false);
     await load();
   }
 
   const mistake = state.phase === "ready" ? currentItem(state.session) : null;
+
+  /** Слова словаря для проверки ввода (пары «lietuvis / lietuvė» — раздельно). */
+  const dictionary = useMemo(
+    () => vocab.flatMap((w) => w.lemma.split("/").map((p) => p.trim())),
+    [vocab],
+  );
+
+  /**
+   * Лексический промах отрабатывается настоящим заданием, а не самопроверкой:
+   * пропуск в предложении, выбор слова или ввод — что позволяет payload.
+   * Набор фиксируется на ошибку, чтобы варианты не прыгали при перерисовке.
+   */
+  const lexicalTask = useMemo(() => {
+    if (!mistake) return null;
+    const isLexical =
+      mistake.kind === "lexical" ||
+      mistake.kind === "diacritic" ||
+      mistake.source === "flashcard";
+    if (!isLexical) return null;
+    const p = mistake.payload;
+    const lemma = typeof p.lemma === "string" ? p.lemma : "";
+    const ru = typeof p.ru === "string" ? p.ru : "";
+    const sentence = typeof p.question === "string" ? p.question : "";
+    const answer = typeof p.correct === "string" ? p.correct : "";
+    if (sentence && answer) return { kind: "cloze" as const, sentence, ru, answer };
+    if (!lemma || !ru) return null;
+    const distractors = vocab.filter((w) => w.lemma !== lemma && w.ru !== ru);
+    // чередуем ввод и выбор: id ошибки даёт стабильный, но разный тип
+    if (mistake.id % 2 === 0 && distractors.length >= 3) {
+      const options = shuffled([
+        lemma,
+        ...shuffled(distractors).slice(0, 3).map((w) => w.lemma),
+      ]);
+      return {
+        kind: "choice" as const,
+        ru,
+        options,
+        correct: options.indexOf(lemma),
+      };
+    }
+    return { kind: "typed" as const, ru, lemma };
+    // варианты пересобираем только при смене ошибки
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mistake?.id, vocab]);
 
   return (
     <main className="flex flex-1 justify-center p-6">
@@ -241,10 +304,11 @@ export default function MistakesPage() {
         {!manage && morphTargets.length > 0 && state.phase !== "loading" && (
           <div className="mt-4 rounded-2xl bg-surface p-5 shadow-sm">
             <p className="text-sm font-medium tracking-wide text-accent uppercase">
-              Целевые дриллы
+              Формы слова
             </p>
             <p className="mt-1 text-sm text-foreground/70">
-              Морфологический промах закрывается дриллом по всей парадигме слова.
+              Здесь ты ошибся не в самом слове, а в его форме. Прогони все формы —
+              так запомнится, когда какая нужна.
             </p>
             <div className="mt-3 space-y-2">
               {morphTargets.map((t) => (
@@ -253,11 +317,11 @@ export default function MistakesPage() {
                   href={`/targeted/${t.wordId}?weak=${t.weakCases.join(",")}&mid=${t.mistakeIds.join(",")}`}
                   className="block rounded-xl bg-foreground/5 px-4 py-3 text-sm font-medium transition-colors hover:bg-accent/10"
                 >
-                  {t.lemma} — дрилл по парадигме
+                  {t.lemma} — потренировать формы
                   {t.weakCases.length > 0 && (
                     <span className="text-foreground/70">
                       {" "}
-                      (слабое: {t.weakCases.join(", ")})
+                      (не даётся: {t.weakCases.map((c) => CASE_QUESTIONS[c] ?? c).join(", ")})
                     </span>
                   )}{" "}
                   →
@@ -289,47 +353,56 @@ export default function MistakesPage() {
               Работа над ошибками
             </p>
             <div className="rounded-2xl bg-surface p-6 shadow-sm">
-              {(mistake.kind === "lexical" ||
-                mistake.kind === "diacritic" ||
-                mistake.source === "flashcard") && (
-                <div className="text-center">
-                  <button
-                    type="button"
-                    onClick={() => setFlipped(true)}
-                    className="w-full py-6"
-                  >
-                    <span className="font-heading text-3xl font-semibold">
-                      {String(mistake.payload.lemma ?? mistake.payload.question ?? "")}
-                    </span>
-                    {flipped ? (
-                      <span className="mt-3 block text-lg text-foreground/80">
-                        {String(mistake.payload.ru ?? "")}
-                      </span>
-                    ) : (
-                      <span className="mt-3 block text-sm text-foreground/40">
-                        вспомни перевод, затем тапни
-                      </span>
-                    )}
-                  </button>
-                  {flipped && (
-                    <div className="mt-4 grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void resolve(false)}
-                        className="rounded-xl border border-danger px-4 py-3 font-medium text-danger"
-                      >
-                        Ещё нет
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void resolve(true)}
-                        className="rounded-xl border border-success px-4 py-3 font-medium text-success"
-                      >
-                        Вспомнил
-                      </button>
+              {lexicalTask?.kind === "cloze" && (
+                <InputTask
+                  key={`${mistake.id}:${attempt}`}
+                  header="Заполни пропуск"
+                  prompt={
+                    <div>
+                      <p className="font-heading text-2xl font-semibold">
+                        {lexicalTask.sentence}
+                      </p>
+                      {lexicalTask.ru && (
+                        <p className="mt-1 text-sm text-foreground/70">{lexicalTask.ru}</p>
+                      )}
                     </div>
-                  )}
+                  }
+                  placeholder="слово…"
+                  check={(input) => checkTyped(input, lexicalTask.answer, { dictionary })}
+                  correctDisplay={lexicalTask.answer}
+                  onNext={(v) => void resolve(v !== "wrong")}
+                />
+              )}
+
+              {lexicalTask?.kind === "choice" && (
+                <div>
+                  <p className="mb-3 text-center text-sm text-foreground/70">
+                    Выбери правильное слово
+                  </p>
+                  <ChoiceExercise
+                    key={`${mistake.id}:${attempt}`}
+                    exercise={{
+                      question: lexicalTask.ru,
+                      options: lexicalTask.options,
+                      correct: lexicalTask.correct,
+                    }}
+                    onNext={(ok) => void resolve(ok)}
+                  />
                 </div>
+              )}
+
+              {lexicalTask?.kind === "typed" && (
+                <InputTask
+                  key={`${mistake.id}:${attempt}`}
+                  header="Переведи на литовский"
+                  prompt={
+                    <p className="font-heading text-3xl font-semibold">{lexicalTask.ru}</p>
+                  }
+                  placeholder="žodis…"
+                  check={(input) => checkLtAnswer(input, lexicalTask.lemma, { dictionary })}
+                  correctDisplay={lexicalTask.lemma}
+                  onNext={(v) => void resolve(v !== "wrong")}
+                />
               )}
 
               {mistake.source === "lesson-choice" && (

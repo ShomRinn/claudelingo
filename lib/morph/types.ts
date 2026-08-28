@@ -35,6 +35,17 @@ export const CASE_LABELS: Record<CaseKey, string> = {
   sauksm: "šauksmininkas (обращение)",
 };
 
+/** Короткие вопросы падежей — там, где литовский термин только мешает. */
+export const CASE_QUESTIONS: Record<CaseKey, string> = {
+  kas: "кто? что?",
+  ko: "кого? чего?",
+  kam: "кому? чему?",
+  ka: "кого? что? (вин.)",
+  kuo: "кем? чем?",
+  kur: "где?",
+  sauksm: "обращение",
+};
+
 export type NounFormKey = `${NumberKey}_${CaseKey}`;
 
 /** Все 14 ключей именной парадигмы (7 падежей × 2 числа). */
