@@ -38,6 +38,7 @@ type VocabWord = {
   has_table: boolean;
   state: string;
   reps: number;
+  topic: string;
 };
 
 type Show = ShowItem<VocabWord> & { schedMode?: ReviewMode };
@@ -57,7 +58,18 @@ type State =
       session: Session<Show>;
       stats: VocabStats;
       dictionary: string[];
+      /** все due-слова без фильтра — для пересборки при смене темы */
+      due: VocabWord[];
+      topics: string[];
+      topic: string;
     };
+
+/** Выбор «учить по теме или все вместе» переживает перезаход. */
+const TOPIC_STORAGE_KEY = "vocab-topic-v1";
+
+function filterByTopic(due: VocabWord[], topic: string): VocabWord[] {
+  return topic === "all" ? due : due.filter((w) => w.topic === topic);
+}
 
 type Direction = "lt_ru" | "ru_lt";
 
@@ -316,10 +328,22 @@ export default function VocabPage() {
     const due = (body.words as (VocabWord & { due_at: string })[]).filter(
       (w) => new Date(w.due_at).getTime() <= now,
     );
+    let topic = "all";
+    try {
+      const saved = localStorage.getItem(TOPIC_STORAGE_KEY);
+      if (saved && (saved === "all" || due.some((w) => w.topic === saved))) topic = saved;
+    } catch {
+      // недоступный localStorage — учим все темы
+    }
+    const topics: string[] = [];
+    for (const w of due) if (!topics.includes(w.topic)) topics.push(w.topic);
     setState({
       phase: "ready",
-      session: restoreSession(due),
+      session: restoreSession(filterByTopic(due, topic)),
       stats: body.stats,
+      due,
+      topics,
+      topic,
       // пары «lietuvis / lietuvė» разворачиваются в отдельные словарные
       // единицы — иначе правило «диакритика меняет слово» их не видит
       dictionary: (body.words as { lemma: string }[]).flatMap((w) =>
@@ -327,6 +351,23 @@ export default function VocabPage() {
       ),
     });
   }, []);
+
+  /** Смена темы: сессия пересобирается из отфильтрованных due-слов. */
+  function pickTopic(topic: string) {
+    if (state.phase !== "ready" || state.topic === topic) return;
+    try {
+      localStorage.setItem(TOPIC_STORAGE_KEY, topic);
+    } catch {
+      // некритично
+    }
+    persistSession(null); // сохранённая очередь другой темы больше не актуальна
+    setState({
+      ...state,
+      topic,
+      session: freshQueue(filterByTopic(state.due, topic)),
+    });
+    setAnsweredCount(0);
+  }
 
   const started = useRef(false);
   useEffect(() => {
@@ -463,6 +504,37 @@ export default function VocabPage() {
             </span>
           )}
         </div>
+
+        {/* учить по теме или все вместе (шаг: темы карточек) */}
+        {state.phase === "ready" && state.topics.length > 1 && (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => pickTopic("all")}
+              className={`rounded-full px-3 py-1.5 text-xs font-medium ${
+                state.topic === "all"
+                  ? "bg-accent text-accent-ink"
+                  : "bg-foreground/5 text-foreground/70 hover:bg-foreground/10"
+              }`}
+            >
+              Все темы
+            </button>
+            {state.topics.map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => pickTopic(t)}
+                className={`rounded-full px-3 py-1.5 text-xs font-medium ${
+                  state.topic === t
+                    ? "bg-accent text-accent-ink"
+                    : "bg-foreground/5 text-foreground/70 hover:bg-foreground/10"
+                }`}
+              >
+                {t.length > 28 ? t.slice(0, 28) + "…" : t}
+              </button>
+            ))}
+          </div>
+        )}
 
         {morph.phase === "idle" && morph.pending.length > 0 && (
           <div className="mt-4 flex items-center justify-between gap-3 rounded-xl bg-surface p-4 shadow-sm">
