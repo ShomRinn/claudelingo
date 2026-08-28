@@ -508,7 +508,7 @@ function DeckSession({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "ArrowRight") goTo(index + 1);
       else if (e.key === "ArrowLeft") goTo(index - 1);
-      else if (e.key === " ") {
+      else if (e.key === " " || e.code === "Space") {
         e.preventDefault();
         setFlipped((f) => !f);
       }
