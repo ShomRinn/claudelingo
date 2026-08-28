@@ -49,10 +49,15 @@ const VIEW_TABS: [View, string][] = [
   ["match", "Подбор"],
 ];
 
+/** Через сколько карточных заданий вставлять раунд подбора в смешанной сессии. */
+const MATCH_EVERY = 5;
+
 export default function CardsPage() {
   const [state, setState] = useState<State>({ phase: "loading" });
-  const [topic, setTopic] = useState<string>("all");
-  const [view, setView] = useState<View>("flip");
+  // пустое множество тем = «Все»; режимов выбрано всегда хотя бы один
+  const [selectedTopics, setSelectedTopics] = useState<Set<string>>(new Set());
+  const [views, setViews] = useState<Set<View>>(new Set(["flip"]));
+  const [manage, setManage] = useState(false);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/vocab").catch(() => null);
@@ -78,10 +83,34 @@ export default function CardsPage() {
     return seen;
   }, [words]);
   const filtered = useMemo(
-    () => (topic === "all" ? words : words.filter((w) => w.topic === topic)),
-    [words, topic],
+    () =>
+      selectedTopics.size === 0
+        ? words
+        : words.filter((w) => selectedTopics.has(w.topic)),
+    [words, selectedTopics],
   );
   const dictionary = useMemo(() => words.map((w) => w.lemma), [words]);
+
+  function toggleTopic(t: string) {
+    setSelectedTopics((prev) => {
+      const next = new Set(prev);
+      if (next.has(t)) next.delete(t);
+      else next.add(t);
+      // выбраны все темы разом — это то же самое, что «Все»
+      if (next.size === topics.length) next.clear();
+      return next;
+    });
+  }
+
+  function toggleView(v: View) {
+    setViews((prev) => {
+      if (prev.has(v) && prev.size === 1) return prev; // последний не снимаем
+      const next = new Set(prev);
+      if (next.has(v)) next.delete(v);
+      else next.add(v);
+      return next;
+    });
+  }
 
   // ---------- импорт ----------
   const [importOpen, setImportOpen] = useState(false);
@@ -146,8 +175,7 @@ export default function CardsPage() {
     setImportFile(null);
     setState({ phase: "loading" });
     await load();
-    setTopic(previewTopic.trim());
-    setView("flip");
+    setSelectedTopics(new Set([previewTopic.trim()]));
   }
 
   const previewCard = preview?.cards[previewIndex] ?? null;
@@ -163,25 +191,40 @@ export default function CardsPage() {
     }`;
   }
 
+  const sessionKey = `${[...selectedTopics].sort().join("|")}::${[...views].sort().join("|")}::${filtered.length}`;
+
   return (
     <main className="flex flex-1 justify-center p-6">
       <div className="w-full max-w-xl">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <Link href="/" className="text-sm text-foreground/70 hover:text-foreground">
             ← К программе
           </Link>
-          <button
-            type="button"
-            onClick={() => setImportOpen((o) => !o)}
-            className="rounded-lg bg-foreground/5 px-3 py-1.5 text-sm font-medium text-foreground/80 hover:bg-foreground/10"
-          >
-            {importOpen ? "Закрыть импорт" : "+ Импорт (PDF / текст)"}
-          </button>
+          <span className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setManage((m) => !m)}
+              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
+                manage
+                  ? "bg-accent text-accent-ink"
+                  : "bg-foreground/5 text-foreground/80 hover:bg-foreground/10"
+              }`}
+            >
+              {manage ? "Готово" : "✎ Правка"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setImportOpen((o) => !o)}
+              className="rounded-lg bg-foreground/5 px-3 py-1.5 text-sm font-medium text-foreground/80 hover:bg-foreground/10"
+            >
+              {importOpen ? "Закрыть импорт" : "+ Импорт"}
+            </button>
+          </span>
         </div>
         <h1 className="mt-2 font-heading text-3xl font-semibold">Карточки</h1>
         <p className="mt-1 text-xs text-foreground/70">
-          Заучивание без интервалов: листай, переворачивай, проверяй себя. Повторения
-          по расписанию — в «Тренировке дня».
+          Заучивание без интервалов: отметь темы и режимы галочками — задания
+          перемешаются. Повторения по расписанию — в «Тренировке дня».
         </p>
 
         {state.phase === "loading" && (
@@ -341,24 +384,40 @@ export default function CardsPage() {
           </div>
         )}
 
+        {/* ---------- правка тем и слов ---------- */}
+        {state.phase === "ready" && manage && !preview && (
+          <ManagePanel words={words} topics={topics} onChanged={() => void load()} />
+        )}
+
         {/* ---------- колода ---------- */}
-        {state.phase === "ready" && !preview && (
+        {state.phase === "ready" && !preview && !manage && (
           <>
             <div className="mt-4 flex flex-wrap gap-1.5">
-              <button type="button" onClick={() => setTopic("all")} className={chip(topic === "all")}>
+              <button
+                type="button"
+                onClick={() => setSelectedTopics(new Set())}
+                className={chip(selectedTopics.size === 0)}
+              >
                 Все · {words.length}
               </button>
               {topics.map((t) => (
-                <button key={t} type="button" onClick={() => setTopic(t)} className={chip(topic === t)}>
-                  {t.length > 32 ? t.slice(0, 32) + "…" : t} ·{" "}
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => toggleTopic(t)}
+                  className={chip(selectedTopics.has(t))}
+                >
+                  {selectedTopics.has(t) ? "✓ " : ""}
+                  {t.length > 30 ? t.slice(0, 30) + "…" : t} ·{" "}
                   {words.filter((w) => w.topic === t).length}
                 </button>
               ))}
             </div>
 
-            <div className="mt-4 flex gap-1.5">
+            <div className="mt-4 flex flex-wrap gap-1.5">
               {VIEW_TABS.map(([v, label]) => (
-                <button key={v} type="button" onClick={() => setView(v)} className={chip(view === v)}>
+                <button key={v} type="button" onClick={() => toggleView(v)} className={chip(views.has(v))}>
+                  {views.has(v) ? "✓ " : ""}
                   {label}
                 </button>
               ))}
@@ -377,8 +436,8 @@ export default function CardsPage() {
 
             {filtered.length > 0 && (
               <DeckSession
-                key={`${topic}:${view}:${filtered.length}`}
-                view={view}
+                key={sessionKey}
+                views={[...views]}
                 cards={filtered}
                 allWords={words}
                 dictionary={dictionary}
@@ -391,40 +450,69 @@ export default function CardsPage() {
   );
 }
 
+// ---------------------------------------------------------------------------
+
+/** Элемент смешанной очереди: карточка в конкретном режиме или раунд подбора. */
+type QueueItem =
+  | { kind: "card"; card: CardWord; mode: "flip" | "test" | "write" }
+  | { kind: "match" };
+
 /**
- * Сессия одной колоды в одном режиме. Монтируется заново по key при смене
- * темы/режима — состояние инициализируется в useState, без эффектов.
+ * Сессия одной колоды. Монтируется заново по key при смене тем/режимов —
+ * состояние инициализируется в useState, без эффектов. Один режим «Карточки» —
+ * свободное листание; несколько режимов — перемешанная очередь заданий.
  */
 function DeckSession({
-  view,
+  views,
   cards,
   allWords,
   dictionary,
 }: {
-  view: View;
+  views: View[];
   cards: CardWord[];
   allWords: CardWord[];
   dictionary: string[];
 }) {
-  // тест и письмо всегда вперемешку; флип — в исходном порядке
-  const [deck, setDeck] = useState<CardWord[]>(() =>
-    view === "flip" ? cards : shuffled(cards),
-  );
+  const flipOnly = views.length === 1 && views[0] === "flip";
+  const matchOnly = views.length === 1 && views[0] === "match";
+  const matchUsable = cards.length >= 3;
+
+  // --- свободное листание (только «Карточки») ---
+  const [deck, setDeck] = useState<CardWord[]>(() => cards);
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
+
+  // --- смешанная очередь ---
+  const [queue, setQueue] = useState<QueueItem[]>(() =>
+    buildQueue(cards, views, matchUsable),
+  );
+  const [qIndex, setQIndex] = useState(0);
   const [score, setScore] = useState(0);
   const [finished, setFinished] = useState(false);
-  const [matchPairs, setMatchPairs] = useState<MatchPair[]>(() => pickMatchPairs(cards));
+
+  // --- подбор ---
+  const [matchPairs, setMatchPairs] = useState<MatchPair[]>(() =>
+    matchUsable ? pickMatchPairs(cards) : [],
+  );
   const [matchRounds, setMatchRounds] = useState(0);
 
-  const card = deck[index] ?? null;
+  const gradable = useMemo(
+    () => queue.filter((i) => i.kind === "card" && i.mode !== "flip").length,
+    [queue],
+  );
 
-  function restart(mix: boolean) {
+  function restartFree(mix: boolean) {
     setDeck(mix ? shuffled(cards) : cards);
     setIndex(0);
     setFlipped(false);
+  }
+
+  function restartQueue() {
+    setQueue(buildQueue(cards, views, matchUsable));
+    setQIndex(0);
     setScore(0);
     setFinished(false);
+    setFlipped(false);
   }
 
   const goTo = useCallback(
@@ -436,9 +524,9 @@ function DeckSession({
     [deck.length],
   );
 
-  // клавиатура в режиме карточек: ← → листают, пробел переворачивает
+  // клавиатура в свободном листании: ← → листают, пробел переворачивает
   useEffect(() => {
-    if (view !== "flip") return;
+    if (!flipOnly) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "ArrowRight") goTo(index + 1);
       else if (e.key === "ArrowLeft") goTo(index - 1);
@@ -449,161 +537,467 @@ function DeckSession({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [view, index, goTo]);
+  }, [flipOnly, index, goTo]);
+
+  const item = queue[qIndex] ?? null;
 
   /** Варианты для теста: перевод карточки + 3 чужих перевода. */
   const testExercise = useMemo(() => {
-    if (!card) return null;
+    if (!item || item.kind !== "card" || item.mode !== "test") return null;
+    const card = item.card;
     const others = shuffled(
       allWords.filter((w) => w.id !== card.id && w.ru !== card.ru),
     ).slice(0, 3);
     const options = shuffled([card.ru, ...others.map((w) => w.ru)]);
     return { question: card.lemma, options, correct: options.indexOf(card.ru) };
-  }, [card, allWords]);
+  }, [item, allWords]);
 
-  function advance(ok: boolean) {
-    if (ok) setScore((s) => s + 1);
-    if (index + 1 >= deck.length) setFinished(true);
-    else setIndex((i) => i + 1);
+  function advance(countScore: boolean, ok: boolean) {
+    if (countScore && ok) setScore((s) => s + 1);
+    setFlipped(false);
+    if (qIndex + 1 >= queue.length) setFinished(true);
+    else setQIndex((i) => i + 1);
   }
 
-  return (
-    <>
-      {/* режим: флип-карточки */}
-      {view === "flip" && card && (
-        <div className="mt-5">
-          <div
-            className="flip-scene mx-auto h-60 w-full cursor-pointer select-none"
-            onClick={() => setFlipped((f) => !f)}
-          >
-            <div className={`flip-inner ${flipped ? "is-flipped" : ""}`}>
-              <div className="flip-face border border-foreground/10 shadow-sm">
-                <p className="font-heading text-4xl font-semibold">{card.lemma}</p>
-                <AudioButton wordId={card.id} text={card.lemma} />
-                <p className="text-xs text-foreground/50">тапни, чтобы перевернуть</p>
-              </div>
-              <div className="flip-face flip-face--back border border-accent/30 shadow-sm">
-                <p className="font-heading text-3xl font-semibold">{card.ru}</p>
-                {card.example && (
-                  <p className="px-4 text-center text-sm text-foreground/70 italic">
-                    {card.example}
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-4 flex items-center justify-center gap-4">
-            <button
-              type="button"
-              onClick={() => goTo(index - 1)}
-              className="rounded-full bg-foreground/5 px-5 py-2.5 text-lg hover:bg-foreground/10"
-              aria-label="Предыдущая карточка"
-            >
-              ←
-            </button>
-            <span className="min-w-16 text-center text-sm text-foreground/70">
-              {index + 1} / {deck.length}
-            </span>
-            <button
-              type="button"
-              onClick={() => goTo(index + 1)}
-              className="rounded-full bg-foreground/5 px-5 py-2.5 text-lg hover:bg-foreground/10"
-              aria-label="Следующая карточка"
-            >
-              →
-            </button>
-          </div>
-          <div className="mt-3 text-center">
-            <button
-              type="button"
-              onClick={() => restart(true)}
-              className="text-sm text-foreground/70 hover:text-foreground"
-            >
-              🔀 Перемешать
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* режим: тест (выбор перевода) */}
-      {view === "test" && !finished && card && testExercise && (
-        <div className="mt-5">
-          <div className="mb-2 flex items-center justify-between text-sm text-foreground/70">
-            <span>Выбери перевод</span>
-            <span>
-              {index + 1} / {deck.length}
-            </span>
-          </div>
-          <div key={`${card.id}-${index}`} className="card-enter rounded-2xl bg-surface p-6 shadow-sm">
-            <ChoiceExercise exercise={testExercise} onNext={advance} />
-          </div>
-        </div>
-      )}
-
-      {/* режим: письмо (ru → lt) */}
-      {view === "write" && !finished && card && (
-        <div className="mt-5">
-          <div className="mb-2 flex items-center justify-between text-sm text-foreground/70">
-            <span>Напиши по-литовски</span>
-            <span>
-              {index + 1} / {deck.length}
-            </span>
-          </div>
-          <div key={`${card.id}-${index}`} className="card-enter rounded-2xl bg-surface p-6 shadow-sm">
-            <InputTask
-              header="Переведи на литовский"
-              prompt={<p className="font-heading text-3xl font-semibold">{card.ru}</p>}
-              placeholder="žodis…"
-              check={(input) => checkLtAnswer(input, card.lemma, { dictionary })}
-              correctDisplay={card.lemma}
-              onNext={(v) => advance(v !== "wrong")}
-            />
-          </div>
-        </div>
-      )}
-
-      {/* итог теста/письма */}
-      {(view === "test" || view === "write") && finished && (
-        <div className="mt-6 rounded-2xl bg-surface p-8 text-center shadow-sm">
-          <div className="flex justify-center">
-            <Mascot mood={score === deck.length ? "cheer" : "happy"} size={100} />
-          </div>
-          <p className="mt-2 font-heading text-2xl font-semibold">
-            {score} из {deck.length}
-          </p>
+  // ---------- рендер: свободное листание ----------
+  if (flipOnly) {
+    const card = deck[index] ?? null;
+    if (!card) return null;
+    return (
+      <div className="mt-5">
+        <FlipCard card={card} flipped={flipped} onFlip={() => setFlipped((f) => !f)} />
+        <div className="mt-4 flex items-center justify-center gap-4">
           <button
             type="button"
-            onClick={() => restart(true)}
-            className="mt-5 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
+            onClick={() => goTo(index - 1)}
+            className="rounded-full bg-foreground/5 px-5 py-2.5 text-lg hover:bg-foreground/10"
+            aria-label="Предыдущая карточка"
           >
-            Ещё раз
+            ←
+          </button>
+          <span className="min-w-16 text-center text-sm text-foreground/70">
+            {index + 1} / {deck.length}
+          </span>
+          <button
+            type="button"
+            onClick={() => goTo(index + 1)}
+            className="rounded-full bg-foreground/5 px-5 py-2.5 text-lg hover:bg-foreground/10"
+            aria-label="Следующая карточка"
+          >
+            →
           </button>
         </div>
-      )}
+        <div className="mt-3 text-center">
+          <button
+            type="button"
+            onClick={() => restartFree(true)}
+            className="text-sm text-foreground/70 hover:text-foreground"
+          >
+            🔀 Перемешать
+          </button>
+        </div>
+      </div>
+    );
+  }
 
-      {/* режим: подбор пар */}
-      {view === "match" && cards.length >= 3 && matchPairs.length > 0 && (
-        <div className="mt-5">
-          <div className="mb-2 flex items-center justify-between text-sm text-foreground/70">
-            <span>Соедини пары</span>
-            <span>раундов пройдено: {matchRounds}</span>
-          </div>
+  // ---------- рендер: только подбор ----------
+  if (matchOnly) {
+    if (!matchUsable) {
+      return (
+        <p className="mt-5 text-sm text-foreground/70">
+          Для «Подбора» нужно хотя бы 3 слова в выбранных темах.
+        </p>
+      );
+    }
+    return (
+      <div className="mt-5">
+        <div className="mb-2 flex items-center justify-between text-sm text-foreground/70">
+          <span>Соедини пары</span>
+          <span>раундов пройдено: {matchRounds}</span>
+        </div>
+        <MatchGame
+          key={matchRounds}
+          pairs={matchPairs}
+          onDone={() => {
+            setMatchRounds((r) => r + 1);
+            setMatchPairs(pickMatchPairs(shuffled(cards)));
+          }}
+        />
+      </div>
+    );
+  }
+
+  // ---------- рендер: смешанная очередь ----------
+  if (finished) {
+    return (
+      <div className="mt-6 rounded-2xl bg-surface p-8 text-center shadow-sm">
+        <div className="flex justify-center">
+          <Mascot mood={gradable > 0 && score === gradable ? "cheer" : "happy"} size={100} />
+        </div>
+        <p className="mt-2 font-heading text-2xl font-semibold">
+          {gradable > 0 ? `${score} из ${gradable}` : "Готово!"}
+        </p>
+        {gradable > 0 && (
+          <p className="mt-1 text-sm text-foreground/70">
+            оценивались тест и письмо; просмотры карточек — без оценки
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={restartQueue}
+          className="mt-5 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
+        >
+          Ещё раз
+        </button>
+      </div>
+    );
+  }
+  if (!item) return null;
+
+  return (
+    <div className="mt-5">
+      <div className="mb-2 flex items-center gap-3">
+        <div className="h-2 flex-1 overflow-hidden rounded-full bg-foreground/10">
+          <div
+            className="h-full rounded-full bg-accent transition-all"
+            style={{ width: `${(qIndex / queue.length) * 100}%` }}
+          />
+        </div>
+        <span className="text-sm text-foreground/70">
+          {qIndex + 1} / {queue.length}
+        </span>
+      </div>
+
+      {item.kind === "match" ? (
+        <div>
+          <p className="mb-2 text-sm text-foreground/70">Соедини пары</p>
           <MatchGame
-            key={matchRounds}
-            pairs={matchPairs}
-            onDone={() => {
-              setMatchRounds((r) => r + 1);
-              setMatchPairs(pickMatchPairs(shuffled(cards)));
-            }}
+            key={qIndex}
+            pairs={pickMatchPairs(shuffled(cards))}
+            onDone={() => advance(false, true)}
+          />
+        </div>
+      ) : item.mode === "flip" ? (
+        <div>
+          <FlipCard
+            card={item.card}
+            flipped={flipped}
+            onFlip={() => setFlipped((f) => !f)}
+          />
+          <button
+            type="button"
+            onClick={() => advance(false, true)}
+            className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
+          >
+            Дальше
+          </button>
+        </div>
+      ) : item.mode === "test" && testExercise ? (
+        <div key={qIndex} className="card-enter rounded-2xl bg-surface p-6 shadow-sm">
+          <ChoiceExercise exercise={testExercise} onNext={(ok) => advance(true, ok)} />
+        </div>
+      ) : (
+        <div key={qIndex} className="card-enter rounded-2xl bg-surface p-6 shadow-sm">
+          <InputTask
+            header="Переведи на литовский"
+            prompt={<p className="font-heading text-3xl font-semibold">{item.card.ru}</p>}
+            placeholder="žodis…"
+            check={(input) => checkLtAnswer(input, item.card.lemma, { dictionary })}
+            correctDisplay={item.card.lemma}
+            onNext={(v) => advance(true, v !== "wrong")}
           />
         </div>
       )}
-      {view === "match" && cards.length < 3 && (
-        <p className="mt-5 text-sm text-foreground/70">
-          Для «Подбора» нужно хотя бы 3 слова в теме.
+    </div>
+  );
+}
+
+/** Очередь смешанной сессии: карточки в случайных из выбранных режимов + подбор. */
+function buildQueue(cards: CardWord[], views: View[], matchUsable: boolean): QueueItem[] {
+  const cardModes = views.filter((v): v is "flip" | "test" | "write" => v !== "match");
+  const withMatch = views.includes("match") && matchUsable;
+  const items: QueueItem[] = shuffled(cards).map((card) => ({
+    kind: "card",
+    card,
+    mode: cardModes.length > 0
+      ? cardModes[Math.floor(Math.random() * cardModes.length)]
+      : "flip",
+  }));
+  if (!withMatch) return items;
+  if (cardModes.length === 0) return [{ kind: "match" }];
+  const out: QueueItem[] = [];
+  items.forEach((it, i) => {
+    out.push(it);
+    if ((i + 1) % MATCH_EVERY === 0) out.push({ kind: "match" });
+  });
+  if (items.length % MATCH_EVERY !== 0) out.push({ kind: "match" });
+  return out;
+}
+
+function FlipCard({
+  card,
+  flipped,
+  onFlip,
+}: {
+  card: CardWord;
+  flipped: boolean;
+  onFlip: () => void;
+}) {
+  return (
+    <div
+      className="flip-scene mx-auto h-60 w-full cursor-pointer select-none"
+      onClick={onFlip}
+    >
+      <div className={`flip-inner ${flipped ? "is-flipped" : ""}`}>
+        <div className="flip-face border border-foreground/10 shadow-sm">
+          <p className="font-heading text-4xl font-semibold">{card.lemma}</p>
+          <AudioButton wordId={card.id} text={card.lemma} />
+          <p className="text-xs text-foreground/50">тапни, чтобы перевернуть</p>
+        </div>
+        <div className="flip-face flip-face--back border border-accent/30 shadow-sm">
+          <p className="font-heading text-3xl font-semibold">{card.ru}</p>
+          {card.example && (
+            <p className="px-4 text-center text-sm text-foreground/70 italic">
+              {card.example}
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+/** Правка: переименование/удаление тем, редактирование/удаление слов. */
+function ManagePanel({
+  words,
+  topics,
+  onChanged,
+}: {
+  words: CardWord[];
+  topics: string[];
+  onChanged: () => void;
+}) {
+  const [openTopic, setOpenTopic] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [draft, setDraft] = useState({ lemma: "", ru: "", example: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function call(url: string, init: RequestInit): Promise<boolean> {
+    setBusy(true);
+    setError(null);
+    const res = await fetch(url, init).catch(() => null);
+    setBusy(false);
+    if (!res || (res.status !== 200 && res.status !== 204)) {
+      const body = await res?.json().catch(() => null);
+      setError(body?.error ?? "Не получилось. Попробуй ещё раз.");
+      return false;
+    }
+    return true;
+  }
+
+  async function renameTopic(topic: string) {
+    const newName = renameValue.trim();
+    if (!newName || newName === topic) {
+      setRenaming(null);
+      return;
+    }
+    const ok = await call("/api/topics", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "rename", topic, newName }),
+    });
+    if (ok) {
+      setRenaming(null);
+      onChanged();
+    }
+  }
+
+  async function deleteTopic(topic: string, count: number) {
+    if (!confirm(`Удалить тему «${topic}» и все её ${count} слов вместе с прогрессом?`)) return;
+    const ok = await call("/api/topics", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "delete", topic }),
+    });
+    if (ok) onChanged();
+  }
+
+  async function saveWord(id: number) {
+    const ok = await call(`/api/words/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(draft),
+    });
+    if (ok) {
+      setEditingId(null);
+      onChanged();
+    }
+  }
+
+  async function deleteWord(w: CardWord) {
+    if (!confirm(`Удалить слово «${w.lemma}» вместе с прогрессом?`)) return;
+    const ok = await call(`/api/words/${w.id}`, { method: "DELETE" });
+    if (ok) onChanged();
+  }
+
+  return (
+    <div className="mt-5 space-y-3">
+      {error && (
+        <p className="rounded-xl border border-danger/30 bg-danger/5 p-3 text-sm text-danger">
+          {error}
         </p>
       )}
-    </>
+      {topics.map((t) => {
+        const inTopic = words.filter((w) => w.topic === t);
+        const open = openTopic === t;
+        return (
+          <div key={t} className="rounded-2xl bg-surface p-4 shadow-sm">
+            <div className="flex items-center gap-2">
+              {renaming === t ? (
+                <>
+                  <input
+                    value={renameValue}
+                    onChange={(e) => setRenameValue(e.target.value)}
+                    className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-1.5 text-sm font-medium"
+                    aria-label="Новое название темы"
+                  />
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void renameTopic(t)}
+                    className="shrink-0 rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-accent-ink disabled:opacity-40"
+                  >
+                    Сохранить
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRenaming(null)}
+                    className="shrink-0 text-sm text-foreground/70"
+                  >
+                    Отмена
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setOpenTopic(open ? null : t)}
+                    className="flex w-full items-center justify-between gap-2 text-left"
+                  >
+                    <span className="font-medium">{t}</span>
+                    <span className="shrink-0 text-sm text-foreground/70">
+                      {inTopic.length} {open ? "▴" : "▾"}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRenaming(t);
+                      setRenameValue(t);
+                    }}
+                    aria-label={`Переименовать тему ${t}`}
+                    className="shrink-0 rounded-lg px-2 py-1 hover:bg-foreground/5"
+                  >
+                    ✎
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void deleteTopic(t, inTopic.length)}
+                    aria-label={`Удалить тему ${t}`}
+                    className="shrink-0 rounded-lg px-2 py-1 text-danger hover:bg-danger/10"
+                  >
+                    🗑
+                  </button>
+                </>
+              )}
+            </div>
+
+            {open && (
+              <ul className="mt-3 space-y-2 border-t border-foreground/10 pt-3">
+                {inTopic.map((w) => (
+                  <li key={w.id} className="rounded-xl bg-background/60 p-3">
+                    {editingId === w.id ? (
+                      <div className="space-y-2">
+                        <div className="flex gap-2">
+                          <input
+                            value={draft.lemma}
+                            onChange={(e) => setDraft((d) => ({ ...d, lemma: e.target.value }))}
+                            className="w-1/2 rounded-lg border border-foreground/15 bg-background px-2 py-1.5 text-sm"
+                            aria-label="Литовское слово"
+                          />
+                          <input
+                            value={draft.ru}
+                            onChange={(e) => setDraft((d) => ({ ...d, ru: e.target.value }))}
+                            className="w-1/2 rounded-lg border border-foreground/15 bg-background px-2 py-1.5 text-sm"
+                            aria-label="Перевод"
+                          />
+                        </div>
+                        <input
+                          value={draft.example}
+                          onChange={(e) => setDraft((d) => ({ ...d, example: e.target.value }))}
+                          placeholder="пример (лит. — рус.), можно пусто"
+                          className="w-full rounded-lg border border-foreground/15 bg-background px-2 py-1.5 text-sm"
+                          aria-label="Пример"
+                        />
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            disabled={busy || !draft.lemma.trim() || !draft.ru.trim()}
+                            onClick={() => void saveWord(w.id)}
+                            className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-accent-ink disabled:opacity-40"
+                          >
+                            Сохранить
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingId(null)}
+                            className="text-sm text-foreground/70"
+                          >
+                            Отмена
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <span className="w-full text-sm">
+                          <span className="font-medium">{w.lemma}</span>
+                          <span className="text-foreground/70"> — {w.ru}</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingId(w.id);
+                            setDraft({ lemma: w.lemma, ru: w.ru, example: w.example ?? "" });
+                          }}
+                          aria-label={`Редактировать ${w.lemma}`}
+                          className="shrink-0 rounded-lg px-2 py-1 hover:bg-foreground/5"
+                        >
+                          ✎
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void deleteWord(w)}
+                          aria-label={`Удалить ${w.lemma}`}
+                          className="shrink-0 rounded-lg px-2 py-1 text-danger hover:bg-danger/10"
+                        >
+                          🗑
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+      })}
+    </div>
   );
 }

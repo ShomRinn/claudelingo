@@ -48,6 +48,13 @@ export function buildImportSystemPrompt(): string {
   ].join("\n");
 }
 
+/** PostgREST типизирует many-to-one embed как массив — разворачиваем оба вида. */
+export function embeddedChapterTitle(chapter: unknown): string | null {
+  const c = chapter as { title?: string } | { title?: string }[] | null;
+  if (Array.isArray(c)) return c[0]?.title ?? null;
+  return c?.title ?? null;
+}
+
 /** Группировка словаря по темам: своя тема > тема главы > «Без темы». */
 export function topicOf(word: { topic?: string | null; chapterTitle?: string | null }): string {
   return word.topic?.trim() || word.chapterTitle?.trim() || "Без темы";
