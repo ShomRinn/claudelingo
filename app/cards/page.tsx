@@ -19,6 +19,8 @@ type CardWord = {
   example: string | null;
   audio_url: string | null;
   topic: string;
+  /** слово из урока: тема — название главы, удаление необратимо */
+  from_lesson: boolean;
 };
 
 type State =
@@ -519,6 +521,14 @@ function DeckSession({
 
   const item = queue[qIndex] ?? null;
 
+  /** Пары текущего раунда подбора — стабильны, пока не сменится позиция. */
+  const queuePairs = useMemo(
+    () => (item?.kind === "match" ? pickMatchPairs(shuffled(cards)) : []),
+    // пересобираем только на новой позиции очереди
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [qIndex, item?.kind],
+  );
+
   /** Варианты для теста: перевод карточки + 3 чужих перевода. */
   const testExercise = useMemo(() => {
     if (!item || item.kind !== "card" || item.mode !== "test") return null;
@@ -649,11 +659,9 @@ function DeckSession({
       {item.kind === "match" ? (
         <div>
           <p className="mb-2 text-sm text-foreground/70">Соедини пары</p>
-          <MatchGame
-            key={qIndex}
-            pairs={pickMatchPairs(shuffled(cards))}
-            onDone={() => advance(false, true)}
-          />
+          {/* пары фиксируются на позицию очереди: пересоздание в рендере
+              перетасовало бы плитки прямо во время раунда */}
+          <MatchGame key={qIndex} pairs={queuePairs} onDone={() => advance(false, true)} />
         </div>
       ) : item.mode === "flip" ? (
         <div>
@@ -795,8 +803,11 @@ function ManagePanel({
     }
   }
 
-  async function deleteTopic(topic: string, count: number) {
-    if (!confirm(`Удалить тему «${topic}» и все её ${count} слов вместе с прогрессом?`)) return;
+  async function deleteTopic(topic: string, count: number, fromLesson: boolean) {
+    const message = fromLesson
+      ? `«${topic}» — тема урока. Удалить все ${count} слов вместе с прогрессом? Урок останется, но слова в него не вернутся.`
+      : `Удалить тему «${topic}» и все её ${count} слов вместе с прогрессом?`;
+    if (!confirm(message)) return;
     const ok = await call("/api/topics", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -832,6 +843,7 @@ function ManagePanel({
       )}
       {topics.map((t) => {
         const inTopic = words.filter((w) => w.topic === t);
+        const fromLesson = inTopic.some((w) => w.from_lesson);
         const open = openTopic === t;
         return (
           <div key={t} className="rounded-2xl bg-surface p-4 shadow-sm">
@@ -867,7 +879,14 @@ function ManagePanel({
                     onClick={() => setOpenTopic(open ? null : t)}
                     className="flex w-full items-center justify-between gap-2 text-left"
                   >
-                    <span className="font-medium">{t}</span>
+                    <span className="font-medium">
+                      {t}
+                      {fromLesson && (
+                        <span className="ml-2 rounded-full bg-accent/15 px-2 py-0.5 text-xs font-medium text-accent-deep">
+                          из урока
+                        </span>
+                      )}
+                    </span>
                     <span className="shrink-0 text-sm text-foreground/70">
                       {inTopic.length} {open ? "▴" : "▾"}
                     </span>
@@ -886,7 +905,7 @@ function ManagePanel({
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => void deleteTopic(t, inTopic.length)}
+                    onClick={() => void deleteTopic(t, inTopic.length, fromLesson)}
                     aria-label={`Удалить тему ${t}`}
                     className="shrink-0 rounded-lg px-2 py-1 text-danger hover:bg-danger/10"
                   >

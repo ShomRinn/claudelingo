@@ -37,6 +37,9 @@ export async function GET(req: NextRequest) {
     audio_url: w.audio_path ? publicUrl("audio", w.audio_path) : null,
     has_table: isCompleteNounParadigm(morphology),
     topic: topicOf({ topic, chapterTitle: embeddedTitle(chapter) }),
+    // слово пришло из урока (тема — название главы), а не из импорта:
+    // удаление такой темы необратимо выносит слова из пройденной главы
+    from_lesson: !topic?.trim() && Boolean(embeddedTitle(chapter)),
   }));
   const now = Date.now();
   const isLearned = (w: (typeof all)[number]) =>
