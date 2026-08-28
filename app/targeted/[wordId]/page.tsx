@@ -131,7 +131,7 @@ export default function TargetedPage({
 
         {state.phase === "loading" && (
           <div className="mt-6">
-            <Spinner text="Собираю целевой дрилл…" />
+            <Spinner text="Собираю тренировку форм…" />
           </div>
         )}
 
@@ -147,10 +147,10 @@ export default function TargetedPage({
               <Mascot mood="idle" size={110} />
             </div>
             <p className="mt-4 font-heading text-2xl font-semibold">
-              У «{state.lemma}» нет полной парадигмы
+              У «{state.lemma}» заполнены не все формы
             </p>
             <p className="mt-2 text-sm text-foreground/70">
-              Заполни формы на странице слов — и дрилл соберётся.
+              Заполни формы на странице «Слова» — и тренировка соберётся.
             </p>
           </div>
         )}
@@ -162,7 +162,7 @@ export default function TargetedPage({
               <Mascot mood={counts.wrong === 0 ? "cheer" : "happy"} size={110} />
             </div>
             <p className="mt-2 font-heading text-2xl font-semibold text-success">
-              Парадигма «{ready.word.lemma}» отработана!
+              Все формы «{ready.word.lemma}» пройдены!
             </p>
             <dl className="mt-4 grid grid-cols-3 gap-3 text-center">
               <div>
@@ -182,7 +182,7 @@ export default function TargetedPage({
             </dl>
             {mistakeIds.length > 0 && (
               <p className="mt-3 text-sm text-foreground/70">
-                Породившие дрилл ошибки закрыты.
+                Ошибки по этому слову закрыты.
               </p>
             )}
             <Link
@@ -197,7 +197,7 @@ export default function TargetedPage({
         {ready && task && (
           <div key={index} className="card-enter mt-4 rounded-2xl bg-surface p-8 text-center shadow-sm">
             <p className="text-sm text-foreground/70">
-              Целевой дрилл · {ready.word.lemma}
+              Формы слова · {ready.word.lemma}
               {ready.weakCases.length > 0 && (
                 <span className="text-accent">
                   {" "}

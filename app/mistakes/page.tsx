@@ -341,7 +341,7 @@ export default function MistakesPage() {
             </p>
             <p className="mt-2 text-foreground/70">
               {morphTargets.length > 0
-                ? "Остались целевые дриллы — они выше."
+                ? "Остались тренировки форм — они выше."
                 : "Все промахи отработаны. Так держать."}
             </p>
           </div>

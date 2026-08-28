@@ -32,7 +32,7 @@ export default function DrillPage() {
   const load = useCallback(async () => {
     const res = await fetch("/api/exercise/drill?length=8").catch(() => null);
     if (!res?.ok) {
-      setState({ phase: "error", message: "Не удалось собрать дрилл." });
+      setState({ phase: "error", message: "Не удалось собрать тренировку." });
       return;
     }
     const body = await res.json();
@@ -109,7 +109,7 @@ export default function DrillPage() {
 
         {state.phase === "loading" && (
           <div className="mt-6">
-            <Spinner text="Собираю дрилл…" />
+            <Spinner text="Собираю тренировку…" />
           </div>
         )}
 
@@ -126,7 +126,7 @@ export default function DrillPage() {
             </div>
             <p className="mt-4 font-heading text-2xl font-semibold">Пока не из чего собрать</p>
             <p className="mt-2 text-sm text-foreground/70">
-              Дриллу нужны хотя бы три существительных с заполненными формами. Зайди в
+              Нужно хотя бы три существительных с заполненными формами. Зайди в
               «Слова» и нажми «Заполнить формы».
             </p>
             <Link
@@ -177,7 +177,7 @@ export default function DrillPage() {
         {series && item && (
           <div key={index} className="card-enter mt-4 rounded-2xl bg-surface p-8 text-center shadow-sm">
             <p className="text-sm text-foreground/70">
-              Дрилл · {series.caseLabel}
+              Одна форма подряд · {series.caseLabel}
             </p>
             <p className="mt-4 font-heading text-2xl font-semibold">
               {series.template.lt}

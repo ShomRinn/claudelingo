@@ -228,7 +228,7 @@ export default function Home() {
             >
               <span className="whitespace-nowrap">⚡ Тренировка дня</span>
               <span className="hidden text-sm opacity-80 sm:inline">
-                микс повторов, ошибок и дриллов →
+                микс повторов, ошибок и упражнений →
               </span>
               <span className="text-sm opacity-80 sm:hidden">→</span>
             </Link>
@@ -265,8 +265,8 @@ export default function Home() {
                       { href: "/listening", label: "Аудирование", icon: "👂" },
                       { href: "/forms", label: "Формы", icon: "🔠" },
                       { href: "/endings", label: "Окончания", icon: "✍️" },
-                      { href: "/drill", label: "Дрилл", icon: "🔁" },
-                      { href: "/transform", label: "Трансформации", icon: "🔀" },
+                      { href: "/drill", label: "Один падеж", icon: "🔁" },
+                      { href: "/transform", label: "Смена формы", icon: "🔀" },
                       { href: "/cloze", label: "Предлоги", icon: "🔗" },
                       { href: "/mining", label: "Из учебника", icon: "⛏" },
                       { href: "/weak", label: "Слабые места", icon: "🩹" },

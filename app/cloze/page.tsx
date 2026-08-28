@@ -125,7 +125,7 @@ export default function ClozePage() {
             </div>
             <p className="mt-4 font-heading text-2xl font-semibold">Пока не из чего собрать</p>
             <p className="mt-2 text-sm text-foreground/70">
-              Нужны существительные с полной парадигмой. Зайди в «Слова» и нажми
+              Нужны существительные, у которых заполнены все формы. Зайди в «Слова» и нажми
               «Заполнить формы».
             </p>
             <Link
