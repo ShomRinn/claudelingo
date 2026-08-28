@@ -2,9 +2,17 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { publicUrl } from "@/lib/storage";
 import { isCompleteNounParadigm } from "@/lib/morph/types";
+import { topicOf } from "@/lib/cards";
 
 /** Выучено = стабильность от месяца в state review. */
 const LEARNED_STABILITY_DAYS = 30;
+
+/** PostgREST типизирует many-to-one embed как массив — разворачиваем оба вида. */
+function embeddedTitle(chapter: unknown): string | null {
+  const c = chapter as { title?: string } | { title?: string }[] | null;
+  if (Array.isArray(c)) return c[0]?.title ?? null;
+  return c?.title ?? null;
+}
 
 export async function GET(req: NextRequest) {
   const dueOnly = req.nextUrl.searchParams.get("due") === "1";
@@ -13,7 +21,7 @@ export async function GET(req: NextRequest) {
   const { data, error } = await supabase
     .from("words")
     .select(
-      "id, lemma, ru, example, audio_path, morphology, state, stability, difficulty, reps, lapses, due_at, last_review",
+      "id, lemma, ru, example, audio_path, morphology, state, stability, difficulty, reps, lapses, due_at, last_review, topic, chapter:chapters(title)",
     )
     .order("due_at");
   if (error) {
@@ -22,11 +30,13 @@ export async function GET(req: NextRequest) {
   }
 
   // готовый публичный URL озвучки — для автоплея на клиенте;
-  // has_table — есть ли полная таблица склонения (сама парадигма не нужна)
-  const all = (data ?? []).map(({ morphology, ...w }) => ({
+  // has_table — есть ли полная таблица склонения (сама парадигма не нужна);
+  // topic — своя тема импортированной карточки или название главы урока
+  const all = (data ?? []).map(({ morphology, chapter, topic, ...w }) => ({
     ...w,
     audio_url: w.audio_path ? publicUrl("audio", w.audio_path) : null,
     has_table: isCompleteNounParadigm(morphology),
+    topic: topicOf({ topic, chapterTitle: embeddedTitle(chapter) }),
   }));
   const now = Date.now();
   const isLearned = (w: (typeof all)[number]) =>

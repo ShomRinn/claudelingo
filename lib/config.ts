@@ -17,4 +17,6 @@ export const MAX_TOKENS = {
   lesson: 6000,
   validate: 2000,
   dialogue: 3000,
+  /** импорт карточек из PDF/текста: до 200 пар */
+  cardsImport: 8000,
 } as const;
