@@ -229,21 +229,30 @@ button:active:not(:disabled) {
 }
 .lesson-theory ol { list-style: decimal; }
 .lesson-theory li { margin: 0.25em 0; }
+/* таблицы: зебра + скролл на узких экранах, чтобы парадигмы не ломали вёрстку */
 .lesson-theory table {
   width: 100%;
   border-collapse: collapse;
-  margin: 0.8em 0;
+  margin: 0.9em 0;
   font-size: 0.95rem;
+  display: block;
+  overflow-x: auto;
+  border-radius: 10px;
 }
 .lesson-theory th,
 .lesson-theory td {
-  border: 1px solid color-mix(in srgb, var(--foreground) 15%, transparent);
-  padding: 0.4em 0.7em;
+  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
+  padding: 0.45em 0.75em;
   text-align: left;
+  white-space: nowrap;
 }
+.lesson-theory td { white-space: normal; }
 .lesson-theory th {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
   font-weight: 600;
+}
+.lesson-theory tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--foreground) 3%, transparent);
 }
 .lesson-theory code {
   background: color-mix(in srgb, var(--foreground) 7%, transparent);
@@ -251,9 +260,12 @@ button:active:not(:disabled) {
   padding: 0.1em 0.35em;
   font-size: 0.9em;
 }
+/* цитаты-подсказки («> 💡 …») — карточка-калаут, а не серый текст */
 .lesson-theory blockquote {
   border-left: 3px solid var(--accent);
-  margin: 0.8em 0;
-  padding-left: 1em;
-  color: color-mix(in srgb, var(--foreground) 75%, transparent);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  border-radius: 0 10px 10px 0;
+  margin: 0.9em 0;
+  padding: 0.55em 1em;
 }
+.lesson-theory blockquote p { margin: 0.2em 0; }
