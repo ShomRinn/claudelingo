@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Spinner from "@/components/Spinner";
+import TopicPicker from "@/components/TopicPicker";
 import Mascot from "@/components/Mascot";
 import Confetti from "@/components/Confetti";
 import AudioButton from "@/components/AudioButton";
@@ -507,33 +508,15 @@ export default function VocabPage() {
 
         {/* учить по теме или все вместе (шаг: темы карточек) */}
         {state.phase === "ready" && state.topics.length > 1 && (
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              onClick={() => pickTopic("all")}
-              className={`rounded-full px-3 py-1.5 text-xs font-medium ${
-                state.topic === "all"
-                  ? "bg-accent text-accent-ink"
-                  : "bg-foreground/5 text-foreground/70 hover:bg-foreground/10"
-              }`}
-            >
-              Все темы
-            </button>
-            {state.topics.map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => pickTopic(t)}
-                className={`rounded-full px-3 py-1.5 text-xs font-medium ${
-                  state.topic === t
-                    ? "bg-accent text-accent-ink"
-                    : "bg-foreground/5 text-foreground/70 hover:bg-foreground/10"
-                }`}
-              >
-                {t.length > 28 ? t.slice(0, 28) + "…" : t}
-              </button>
-            ))}
-          </div>
+          <TopicPicker
+            topics={state.topics.map((t) => ({
+              name: t,
+              count: state.due.filter((w) => w.topic === t).length,
+            }))}
+            selected={state.topic === "all" ? new Set() : new Set([state.topic])}
+            multi={false}
+            onChange={(next) => pickTopic(next.size === 0 ? "all" : [...next][0])}
+          />
         )}
 
         {morph.phase === "idle" && morph.pending.length > 0 && (

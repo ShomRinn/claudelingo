@@ -8,6 +8,7 @@ import ChoiceExercise from "@/components/ChoiceExercise";
 import InputTask from "@/components/InputTask";
 import MatchGame from "@/components/MatchGame";
 import Mascot from "@/components/Mascot";
+import TopicPicker from "@/components/TopicPicker";
 import { checkLtAnswer } from "@/lib/typedReview";
 import { pickMatchPairs, type MatchPair } from "@/lib/match";
 
@@ -90,17 +91,6 @@ export default function CardsPage() {
     [words, selectedTopics],
   );
   const dictionary = useMemo(() => words.map((w) => w.lemma), [words]);
-
-  function toggleTopic(t: string) {
-    setSelectedTopics((prev) => {
-      const next = new Set(prev);
-      if (next.has(t)) next.delete(t);
-      else next.add(t);
-      // выбраны все темы разом — это то же самое, что «Все»
-      if (next.size === topics.length) next.clear();
-      return next;
-    });
-  }
 
   function toggleView(v: View) {
     setViews((prev) => {
@@ -392,29 +382,17 @@ export default function CardsPage() {
         {/* ---------- колода ---------- */}
         {state.phase === "ready" && !preview && !manage && (
           <>
-            <div className="mt-4 flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => setSelectedTopics(new Set())}
-                className={chip(selectedTopics.size === 0)}
-              >
-                Все · {words.length}
-              </button>
-              {topics.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => toggleTopic(t)}
-                  className={chip(selectedTopics.has(t))}
-                >
-                  {selectedTopics.has(t) ? "✓ " : ""}
-                  {t.length > 30 ? t.slice(0, 30) + "…" : t} ·{" "}
-                  {words.filter((w) => w.topic === t).length}
-                </button>
-              ))}
-            </div>
+            <TopicPicker
+              topics={topics.map((t) => ({
+                name: t,
+                count: words.filter((w) => w.topic === t).length,
+              }))}
+              selected={selectedTopics}
+              multi
+              onChange={setSelectedTopics}
+            />
 
-            <div className="mt-4 flex flex-wrap gap-1.5">
+            <div className="mt-3 flex flex-wrap gap-1.5">
               {VIEW_TABS.map(([v, label]) => (
                 <button key={v} type="button" onClick={() => toggleView(v)} className={chip(views.has(v))}>
                   {views.has(v) ? "✓ " : ""}
