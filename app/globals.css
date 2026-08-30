@@ -229,17 +229,20 @@ button:active:not(:disabled) {
 }
 .lesson-theory ol { list-style: decimal; }
 .lesson-theory li { margin: 0.25em 0; }
-/* таблицы: аккуратные скругления, зебра, скролл на узких экранах */
+/* таблицы: обёртка даёт рамку, скругления и скролл; сама таблица —
+   настоящая table на всю ширину, поэтому линии и зебра ровные */
+.lesson-theory .table-wrap {
+  overflow-x: auto;
+  margin: 0.9em 0;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
+}
 .lesson-theory table {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  margin: 0.9em 0;
+  margin: 0;
   font-size: 0.95rem;
-  display: block;
-  overflow-x: auto;
-  border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
 }
 .lesson-theory th,
 .lesson-theory td {

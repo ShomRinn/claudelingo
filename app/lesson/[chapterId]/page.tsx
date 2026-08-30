@@ -16,6 +16,15 @@ import Confetti from "@/components/Confetti";
 import AudioButton from "@/components/AudioButton";
 import type { CheckItem, LessonContent, TheorySection } from "@/lib/lesson";
 
+/** Таблицы markdown — в контейнер: рамка со скруглением и скролл на мобиле. */
+const markdownComponents = {
+  table: (props: React.ComponentProps<"table">) => (
+    <div className="table-wrap">
+      <table {...props} />
+    </div>
+  ),
+};
+
 /** Проверки раздела: новый массив checks или одиночный check первой волны. */
 function sectionChecks(section: TheorySection): CheckItem[] {
   if (section.checks?.length) return section.checks;
@@ -579,7 +588,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
                 {state.data.lesson.theory.map((section, i) => (
                   <section key={i} className="rounded-2xl bg-surface p-6 shadow-sm">
                     <div className="lesson-theory">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
                         {section.text}
                       </ReactMarkdown>
                     </div>
@@ -589,7 +598,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
               </div>
             ) : (
               <section className="lesson-theory rounded-2xl bg-surface p-6 shadow-sm">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
                   {state.data.lesson.grammar ?? ""}
                 </ReactMarkdown>
               </section>
