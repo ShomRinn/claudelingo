@@ -2,14 +2,19 @@
 export const MODELS = {
   /** Генерация программ, историй, импорта карточек */
   generator: "claude-sonnet-5",
-  /**
-   * Уроки — самой сильной моделью. Перегенерацию запускать ЛОКАЛЬНО
-   * (dev-сервер, OAuth-подписка): в проде это ушло бы на платный API.
-   */
-  lessonGenerator: "claude-fable-5",
   /** Валидация литовской грамматики */
   validator: "claude-haiku-4-5-20251001",
 } as const;
+
+/**
+ * Модель уроков: Fable — только через OAuth-подписку (локальный dev-сервер),
+ * где генерация бесплатна. В проде OAuth-токена нет, там платный API —
+ * страхуемся Sonnet'ом, чтобы случайно открытая новая глава не стоила
+ * как весь месяц Fable-вызовов.
+ */
+export function lessonGeneratorModel(): string {
+  return process.env.CLAUDE_CODE_OAUTH_TOKEN ? "claude-fable-5" : "claude-sonnet-5";
+}
 
 /** Озвучка: v3 — единственная модель ElevenLabs с официальным литовским. */
 export const TTS_MODEL = "eleven_v3";

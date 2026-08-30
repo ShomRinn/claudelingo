@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { pregenerateLessonAudio } from "@/lib/tts";
 import { complete } from "@/lib/llm";
-import { MAX_TOKENS, MODELS } from "@/lib/config";
+import { MAX_TOKENS, MODELS, lessonGeneratorModel } from "@/lib/config";
 import { extractJson } from "@/lib/analyze";
 import {
   buildLessonSystemPrompt,
@@ -38,7 +38,7 @@ async function generateLesson(
         ? base
         : `${base}\n\nТвой прошлый ответ не прошёл проверку формата: ${lastError}\nИсправь и верни корректный JSON.`;
     const raw = await complete({
-      model: MODELS.lessonGenerator,
+      model: lessonGeneratorModel(),
       system,
       messages: [{ role: "user", content: prompt }],
       maxTokens: MAX_TOKENS.lesson,
