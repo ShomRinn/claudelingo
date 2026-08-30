@@ -31,10 +31,10 @@ export default function ChoiceExercise({ exercise, onNext, explain }: Props) {
       }`;
     }
     if (index === exercise.correct) {
-      return `${base} border-success bg-success/10 font-medium text-success`;
+      return `${base} anim-pop border-success bg-success/10 font-medium text-success`;
     }
     if (index === selected) {
-      return `${base} border-danger bg-danger/10 text-danger`;
+      return `${base} anim-shake border-danger bg-danger/10 text-danger`;
     }
     return `${base} border-foreground/10 bg-surface text-foreground/70`;
   }

@@ -14,7 +14,16 @@ import InlineCheck from "@/components/InlineCheck";
 import Mascot from "@/components/Mascot";
 import Confetti from "@/components/Confetti";
 import AudioButton from "@/components/AudioButton";
-import type { LessonContent } from "@/lib/lesson";
+import type { CheckItem, LessonContent, TheorySection } from "@/lib/lesson";
+
+/** Проверки раздела: новый массив checks или одиночный check первой волны. */
+function sectionChecks(section: TheorySection): CheckItem[] {
+  if (section.checks?.length) return section.checks;
+  if (section.check) {
+    return [{ type: "choice", explain: section.check.explain ?? "", ...section.check }];
+  }
+  return [];
+}
 import type { LessonContentStored } from "@/lib/wordCloze";
 import type { PracticeItem } from "@/lib/lessonPractice";
 import {
@@ -574,7 +583,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
                         {section.text}
                       </ReactMarkdown>
                     </div>
-                    {section.check && <InlineCheck check={section.check} />}
+                    <InlineCheck items={sectionChecks(section)} />
                   </section>
                 ))}
               </div>

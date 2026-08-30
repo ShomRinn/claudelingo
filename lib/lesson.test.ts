@@ -11,15 +11,31 @@ import {
 const validLesson = {
   // новый формат: теория по разделам с мини-проверками (почти у каждого)
   theory: Array.from({ length: 6 }, (_, i) => ({
-    text: `### Раздел ${i + 1}\n\n${"объяснение простыми словами ".repeat(4)}`,
-    check:
+    text: `### Он или она? Часть ${i + 1}\n\n${"объяснение простыми словами ".repeat(4)}`,
+    checks:
       i === 0
-        ? undefined
-        : {
-            question: `Что мы только что разобрали в разделе ${i + 1}?`,
-            options: ["первое", "второе", "третье"],
-            correct: 1,
-          },
+        ? []
+        : i % 2 === 0
+          ? [
+              {
+                type: "choice" as const,
+                question: `Что мы только что разобрали (${i + 1})?`,
+                options: ["первое", "второе", "третье"],
+                correct: 1,
+                explain: "Потому что именно об этом был раздел.",
+              },
+            ]
+          : [
+              {
+                type: "match" as const,
+                instruction: "Соедини русское с литовским",
+                pairs: [
+                  { left: "я", right: "aš" },
+                  { left: "ты", right: "tu" },
+                  { left: "мы", right: "mes" },
+                ],
+              },
+            ],
   })),
   vocab: [
     { lt: "namas", ru: "дом", example: "Mano namas — мой дом" },
@@ -192,8 +208,17 @@ describe("lessonContentSchema", () => {
     expect(() => lessonContentSchema.parse(shortTheory)).toThrow();
 
     const fewChecks = structuredClone(validLesson);
-    fewChecks.theory = fewChecks.theory.map((s) => ({ ...s, check: undefined }));
+    fewChecks.theory = fewChecks.theory.map((s) => ({ ...s, checks: [] }));
     expect(() => lessonContentSchema.parse(fewChecks)).toThrow(/check/);
+
+    // choice-проверка без внятного explain — брак
+    const noExplain = structuredClone(validLesson) as unknown as {
+      theory: { checks: { type: string; explain?: string }[] }[];
+    };
+    for (const s of noExplain.theory) {
+      for (const c of s.checks) if (c.type === "choice") c.explain = "коротко";
+    }
+    expect(() => lessonContentSchema.parse(noExplain)).toThrow();
 
     const badChoice = structuredClone(validLesson);
     (badChoice.exercises[0] as { correct: number }).correct = 7;

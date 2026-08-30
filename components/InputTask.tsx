@@ -117,7 +117,7 @@ export default function InputTask({
           Проверить
         </button>
       ) : (
-        <div className="mt-4">
+        <div className={`mt-4 ${verdict === "wrong" ? "anim-shake" : "anim-pop"}`}>
           <p className={`font-medium ${VERDICT_TEXT[verdict].classes}`}>
             {VERDICT_TEXT[verdict].text}
           </p>

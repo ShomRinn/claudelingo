@@ -229,30 +229,42 @@ button:active:not(:disabled) {
 }
 .lesson-theory ol { list-style: decimal; }
 .lesson-theory li { margin: 0.25em 0; }
-/* таблицы: зебра + скролл на узких экранах, чтобы парадигмы не ломали вёрстку */
+/* таблицы: аккуратные скругления, зебра, скролл на узких экранах */
 .lesson-theory table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   margin: 0.9em 0;
   font-size: 0.95rem;
   display: block;
   overflow-x: auto;
-  border-radius: 10px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
 }
 .lesson-theory th,
 .lesson-theory td {
-  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
-  padding: 0.45em 0.75em;
+  border-bottom: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
+  padding: 0.5em 0.85em;
   text-align: left;
   white-space: nowrap;
 }
+.lesson-theory th + th,
+.lesson-theory td + td {
+  border-left: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
+}
+.lesson-theory tr:last-child td { border-bottom: none; }
 .lesson-theory td { white-space: normal; }
 .lesson-theory th {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
   font-weight: 600;
+  font-family: var(--font-bitter), serif;
 }
 .lesson-theory tbody tr:nth-child(even) td {
   background: color-mix(in srgb, var(--foreground) 3%, transparent);
+}
+/* первая колонка — «ключ» строки, слегка выделяем */
+.lesson-theory td:first-child {
+  font-weight: 500;
 }
 .lesson-theory code {
   background: color-mix(in srgb, var(--foreground) 7%, transparent);
@@ -303,4 +315,23 @@ button:active:not(:disabled) {
 }
 @media (prefers-reduced-motion: reduce) {
   .flip-inner { transition: none; }
+}
+
+/* отклики упражнений: неверно — короткая тряска, верно — мягкий «пружинный» вход */
+@keyframes anim-shake-kf {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(3px); }
+}
+.anim-shake { animation: anim-shake-kf 0.35s ease-in-out; }
+@keyframes anim-pop-kf {
+  0% { transform: scale(0.96); opacity: 0.4; }
+  60% { transform: scale(1.02); }
+  100% { transform: scale(1); opacity: 1; }
+}
+.anim-pop { animation: anim-pop-kf 0.28s cubic-bezier(0.2, 0.7, 0.3, 1.2); }
+@media (prefers-reduced-motion: reduce) {
+  .anim-shake, .anim-pop { animation: none; }
 }
