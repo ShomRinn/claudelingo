@@ -9,7 +9,18 @@ import {
 } from "./lesson";
 
 const validLesson = {
-  grammar: "х".repeat(250),
+  // новый формат: теория по разделам с мини-проверками (почти у каждого)
+  theory: Array.from({ length: 6 }, (_, i) => ({
+    text: `### Раздел ${i + 1}\n\n${"объяснение простыми словами ".repeat(4)}`,
+    check:
+      i === 0
+        ? undefined
+        : {
+            question: `Что мы только что разобрали в разделе ${i + 1}?`,
+            options: ["первое", "второе", "третье"],
+            correct: 1,
+          },
+  })),
   vocab: [
     { lt: "namas", ru: "дом", example: "Mano namas — мой дом" },
     { lt: "butas", ru: "квартира", example: "Butas Vilniuje — квартира в Вильнюсе" },
@@ -176,9 +187,13 @@ describe("lessonContentSchema", () => {
     fewWords.vocab.splice(0, 2);
     expect(() => lessonContentSchema.parse(fewWords)).toThrow();
 
-    const shortGrammar = structuredClone(validLesson);
-    shortGrammar.grammar = "коротко";
-    expect(() => lessonContentSchema.parse(shortGrammar)).toThrow();
+    const shortTheory = structuredClone(validLesson);
+    shortTheory.theory = shortTheory.theory.slice(0, 3);
+    expect(() => lessonContentSchema.parse(shortTheory)).toThrow();
+
+    const fewChecks = structuredClone(validLesson);
+    fewChecks.theory = fewChecks.theory.map((s) => ({ ...s, check: undefined }));
+    expect(() => lessonContentSchema.parse(fewChecks)).toThrow(/check/);
 
     const badChoice = structuredClone(validLesson);
     (badChoice.exercises[0] as { correct: number }).correct = 7;

@@ -10,6 +10,7 @@ import ChoiceExercise from "@/components/ChoiceExercise";
 import AssembleExercise from "@/components/AssembleExercise";
 import InputTask from "@/components/InputTask";
 import WhyButton from "@/components/WhyButton";
+import InlineCheck from "@/components/InlineCheck";
 import Mascot from "@/components/Mascot";
 import Confetti from "@/components/Confetti";
 import AudioButton from "@/components/AudioButton";
@@ -563,11 +564,27 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
               )}
             </header>
 
-            <section className="lesson-theory rounded-2xl bg-surface p-6 shadow-sm">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                {state.data.lesson.grammar}
-              </ReactMarkdown>
-            </section>
+            {state.data.lesson.theory?.length ? (
+              // новый формат: разделы с мини-проверками между объяснениями
+              <div className="space-y-4">
+                {state.data.lesson.theory.map((section, i) => (
+                  <section key={i} className="rounded-2xl bg-surface p-6 shadow-sm">
+                    <div className="lesson-theory">
+                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                        {section.text}
+                      </ReactMarkdown>
+                    </div>
+                    {section.check && <InlineCheck check={section.check} />}
+                  </section>
+                ))}
+              </div>
+            ) : (
+              <section className="lesson-theory rounded-2xl bg-surface p-6 shadow-sm">
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                  {state.data.lesson.grammar ?? ""}
+                </ReactMarkdown>
+              </section>
+            )}
 
             <section className="mt-6">
               <h2 className="mb-3 font-heading text-xl font-semibold">Слова</h2>

@@ -38,13 +38,15 @@ async function generateLesson(
         ? base
         : `${base}\n\nТвой прошлый ответ не прошёл проверку формата: ${lastError}\nИсправь и верни корректный JSON.`;
     const raw = await complete({
-      model: MODELS.generator,
+      model: MODELS.lessonGenerator,
       system,
       messages: [{ role: "user", content: prompt }],
       maxTokens: MAX_TOKENS.lesson,
     });
     try {
-      return lessonContentSchema.parse(extractJson(raw));
+      const parsed = lessonContentSchema.parse(extractJson(raw));
+      // производный grammar: старые потребители теории читают одну строку
+      return { ...parsed, grammar: parsed.theory.map((s) => s.text).join("\n\n") };
     } catch (e) {
       lastError = e instanceof Error ? e.message : String(e);
     }

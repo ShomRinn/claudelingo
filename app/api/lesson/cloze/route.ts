@@ -87,7 +87,7 @@ export async function POST(req: NextRequest) {
           ? base
           : `${base}\n\nТвой прошлый ответ не прошёл проверку формата: ${lastError}\nИсправь и верни корректный JSON.`;
       const raw = await complete({
-        model: MODELS.generator,
+        model: MODELS.lessonGenerator,
         system,
         messages: [{ role: "user", content: prompt }],
         maxTokens: MAX_TOKENS.dialogue,
