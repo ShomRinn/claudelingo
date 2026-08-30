@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { publicUrl } from "@/lib/storage";
 import { buildLessonPractice, type PracticeWord } from "@/lib/lessonPractice";
+import { coveredGrammarKeys } from "@/lib/morph/covered";
 import type { LessonContent } from "@/lib/lesson";
 
 /**
@@ -50,8 +51,20 @@ export async function GET(req: NextRequest) {
       audioUrl: w.audio_path ? publicUrl("audio", w.audio_path) : null,
     }));
 
+  // грамматика, пройденная к этой главе: темы глав с позицией не выше текущей
+  // + сам текст урока. Формы вне пройденного в практику не попадают.
+  const { data: chapters } = await supabase
+    .from("chapters")
+    .select("id, position, title, grammar");
+  const position = (chapters ?? []).find((c) => c.id === chapterId)?.position ?? 0;
+  const coverageText = (chapters ?? [])
+    .filter((c) => c.position <= position)
+    .map((c) => `${c.title} ${(c.grammar ?? []).join(" ")}`)
+    .concat(lesson.grammar ?? "")
+    .join("\n");
+
   return NextResponse.json({
-    items: buildLessonPractice(lesson, words),
+    items: buildLessonPractice(lesson, words, Math.random, coveredGrammarKeys(coverageText)),
     // словарь для правила «диакритика меняет слово» на клиенте
     dictionary: (allWords ?? []).flatMap((w) =>
       w.lemma.split("/").map((part: string) => part.trim()),

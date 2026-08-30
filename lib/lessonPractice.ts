@@ -7,6 +7,7 @@ import { pickEndingExercises, type EndingExercise } from "./morph/ending";
 import { pickTransformTasks, type TransformTask } from "./morph/transform";
 import { pickClozeTasks, type ClozeTask } from "./morph/cloze";
 import { interleaveByCase } from "./morph/targeted";
+import { isFormKeyCovered } from "./morph/covered";
 import { clozeFromLesson, type LessonContentStored, type WordClozeItem } from "./wordCloze";
 
 /**
@@ -68,7 +69,18 @@ export function buildLessonPractice(
   lesson: LessonContentStored,
   words: PracticeWord[],
   rng: () => number = Math.random,
+  /**
+   * Пройденная грамматика (ключи из coveredGrammarKeys). Задания на формы,
+   * которые программа ещё не вводила, в практику не попадают; undefined —
+   * без ограничений (старое поведение, используется в тестах).
+   */
+  coveredGrammar?: Set<string>,
 ): PracticeItem[] {
+  const allowed = (keys: string[]): boolean =>
+    !coveredGrammar || keys.every((k) => isFormKeyCovered(k, coveredGrammar));
+  // генерируем с запасом и режем: фильтр не должен съедать квоту там,
+  // где допустимых форм хватает
+  const OVERDRAW = 4;
   const items: PracticeItem[] = [];
 
   for (const e of lesson.exercises) {
@@ -106,16 +118,24 @@ export function buildLessonPractice(
     });
   }
 
-  for (const exercise of pickFormExercises(words, PRACTICE_QUOTAS.formChoice, rng)) {
+  for (const exercise of pickFormExercises(words, PRACTICE_QUOTAS.formChoice * OVERDRAW, rng)
+    .filter((e) => allowed([e.targetKey]))
+    .slice(0, PRACTICE_QUOTAS.formChoice)) {
     items.push({ kind: "form-choice", exercise });
   }
-  for (const exercise of pickEndingExercises(words, PRACTICE_QUOTAS.ending, rng)) {
+  for (const exercise of pickEndingExercises(words, PRACTICE_QUOTAS.ending * OVERDRAW, rng)
+    .filter((e) => allowed([e.targetKey]))
+    .slice(0, PRACTICE_QUOTAS.ending)) {
     items.push({ kind: "ending", exercise });
   }
-  for (const task of pickTransformTasks(words, PRACTICE_QUOTAS.transform, rng)) {
+  for (const task of pickTransformTasks(words, PRACTICE_QUOTAS.transform * OVERDRAW, rng)
+    .filter((t) => allowed([t.fromKey, t.toKey]))
+    .slice(0, PRACTICE_QUOTAS.transform)) {
     items.push({ kind: "transform", task });
   }
-  for (const task of pickClozeTasks(words, PRACTICE_QUOTAS.cloze, rng)) {
+  for (const task of pickClozeTasks(words, PRACTICE_QUOTAS.cloze * OVERDRAW, rng)
+    .filter((t) => allowed([`vns_${t.template.caseKey}`]))
+    .slice(0, PRACTICE_QUOTAS.cloze)) {
     items.push({ kind: "cloze", task });
   }
 
