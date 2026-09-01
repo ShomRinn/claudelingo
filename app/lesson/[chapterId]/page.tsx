@@ -42,6 +42,7 @@ import {
 } from "@/lib/practiceSession";
 import { loadStrictMode, saveStrictMode } from "@/lib/strictMode";
 import { loadSettings, saveSettings } from "@/lib/clientSettings";
+import { preloadSuccessSound } from "@/lib/sound";
 import { SessionArrows, SessionBanners, StrictToggle } from "@/components/SessionNav";
 import { checkLtAnswer, checkRuAnswer } from "@/lib/typedReview";
 import { checkTyped } from "@/lib/answer";
@@ -83,6 +84,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setStrict(loadStrictMode());
     setSuccessSound(loadSettings().successSound);
+    preloadSuccessSound();
   }, []);
   const [marking, setMarking] = useState(false);
   const [markError, setMarkError] = useState(false);

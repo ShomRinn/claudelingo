@@ -28,7 +28,7 @@ import { loadStrictMode, saveStrictMode } from "@/lib/strictMode";
 import { SessionArrows, SessionBanners, StrictToggle } from "@/components/SessionNav";
 import { buildTranslationChoice } from "@/lib/choiceOptions";
 import { DAILY_KEY, parseSavedDaily, serializeDaily } from "@/lib/dailySession";
-import { playSample, SOUND_STYLES } from "@/lib/sound";
+import { playSample, preloadSuccessSound, SOUND_STYLES } from "@/lib/sound";
 
 type State =
   | { phase: "loading" }
@@ -58,6 +58,7 @@ export default function DailyPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSettings(loadSettings());
     setStrict(loadStrictMode());
+    preloadSuccessSound();
   }, []);
 
   function updateSettings(patch: Partial<ClientSettings>) {
@@ -735,7 +736,7 @@ export default function DailyPage() {
             {settings.successSound && (
               <div className="mb-3 flex items-center justify-between gap-3">
                 <span className="text-foreground/70">Стиль звука</span>
-                <span className="flex gap-1">
+                <span className="flex flex-wrap justify-end gap-1">
                   {SOUND_STYLES.map((s) => (
                     <button
                       key={s.id}

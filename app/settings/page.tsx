@@ -8,7 +8,8 @@ import {
   saveSettings,
   type ClientSettings,
 } from "@/lib/clientSettings";
-import { playSample, SOUND_STYLES, type SoundStyle } from "@/lib/sound";
+import { playSample, SOUND_STYLES } from "@/lib/sound";
+import type { SuccessSoundStyle } from "@/lib/clientSettings";
 
 type State =
   | { phase: "loading" }
@@ -87,7 +88,7 @@ export default function SettingsPage() {
     onPick: (v: T) => void,
   ) {
     return (
-      <span className="flex gap-1">
+      <span className="flex flex-wrap justify-end gap-1">
         {options.map(([v, label]) => (
           <button
             key={String(v)}
@@ -197,8 +198,8 @@ export default function SettingsPage() {
                       settings.successSoundStyle,
                       SOUND_STYLES.map((s) => [s.id, s.label] as [string, string]),
                       (v) => {
-                        patch({ successSoundStyle: v as SoundStyle });
-                        playSample(v as SoundStyle); // предпрослушка
+                        patch({ successSoundStyle: v as SuccessSoundStyle });
+                        playSample(v as SuccessSoundStyle); // предпрослушка
                       },
                     ),
                     "нажми вариант, чтобы послушать",
