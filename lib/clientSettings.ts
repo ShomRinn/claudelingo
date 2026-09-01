@@ -21,6 +21,8 @@ export type ClientSettings = {
   theme: "system" | "light" | "dark";
   /** короткий приятный сигнал после верного ответа */
   successSound: boolean;
+  /** стиль сигнала: капля, деревянный тап или мягкий щелчок */
+  successSoundStyle: "drop" | "tap" | "tick";
 };
 
 const KEY = "claudelingo-settings-v1";
@@ -35,6 +37,7 @@ export const DEFAULT_SETTINGS: ClientSettings = {
   ttsVoice: "george",
   theme: "system",
   successSound: true,
+  successSoundStyle: "drop",
 };
 
 /** Санитизация значения из БД/localStorage: чужие ключи и типы — вон. */
@@ -63,6 +66,13 @@ export function mergeSettings(raw: unknown): ClientSettings {
   if (r.ttsVoice === "george" || r.ttsVoice === "sarah") out.ttsVoice = r.ttsVoice;
   if (r.theme === "system" || r.theme === "light" || r.theme === "dark") out.theme = r.theme;
   if (typeof r.successSound === "boolean") out.successSound = r.successSound;
+  if (
+    r.successSoundStyle === "drop" ||
+    r.successSoundStyle === "tap" ||
+    r.successSoundStyle === "tick"
+  ) {
+    out.successSoundStyle = r.successSoundStyle;
+  }
   return out;
 }
 

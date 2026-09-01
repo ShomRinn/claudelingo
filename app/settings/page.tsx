@@ -8,6 +8,7 @@ import {
   saveSettings,
   type ClientSettings,
 } from "@/lib/clientSettings";
+import { playSample, SOUND_STYLES, type SoundStyle } from "@/lib/sound";
 
 type State =
   | { phase: "loading" }
@@ -187,8 +188,21 @@ export default function SettingsPage() {
                 {row(
                   "Звук при верном ответе",
                   toggle(settings.successSound, (v) => patch({ successSound: v })),
-                  "короткое «дзынь» после правильного ответа",
+                  "тихий короткий сигнал после правильного ответа",
                 )}
+                {settings.successSound &&
+                  row(
+                    "Стиль звука",
+                    chips(
+                      settings.successSoundStyle,
+                      SOUND_STYLES.map((s) => [s.id, s.label] as [string, string]),
+                      (v) => {
+                        patch({ successSoundStyle: v as SoundStyle });
+                        playSample(v as SoundStyle); // предпрослушка
+                      },
+                    ),
+                    "нажми вариант, чтобы послушать",
+                  )}
                 {row(
                   "Голос озвучки фраз",
                   chips(

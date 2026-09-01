@@ -28,6 +28,7 @@ import { loadStrictMode, saveStrictMode } from "@/lib/strictMode";
 import { SessionArrows, SessionBanners, StrictToggle } from "@/components/SessionNav";
 import { buildTranslationChoice } from "@/lib/choiceOptions";
 import { DAILY_KEY, parseSavedDaily, serializeDaily } from "@/lib/dailySession";
+import { playSample, SOUND_STYLES } from "@/lib/sound";
 
 type State =
   | { phase: "loading" }
@@ -731,6 +732,30 @@ export default function DailyPage() {
                 className="h-4 w-4 accent-[var(--color-accent)]"
               />
             </label>
+            {settings.successSound && (
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <span className="text-foreground/70">Стиль звука</span>
+                <span className="flex gap-1">
+                  {SOUND_STYLES.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => {
+                        updateSettings({ successSoundStyle: s.id });
+                        playSample(s.id); // предпрослушка
+                      }}
+                      className={`rounded-full px-3.5 py-2 text-xs font-medium ${
+                        settings.successSoundStyle === s.id
+                          ? "bg-accent text-accent-ink"
+                          : "bg-foreground/5 text-foreground/70 hover:bg-foreground/10"
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </span>
+              </div>
+            )}
             <div className="flex items-center justify-between gap-3">
               <label htmlFor="retention" className="text-foreground/70">
                 Целевое удержание: {Math.round(settings.desiredRetention * 100)}%
