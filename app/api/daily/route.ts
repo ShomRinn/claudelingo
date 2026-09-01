@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabase } from "@/lib/supabase";
+import { doneChapterIds, learnerWords } from "@/lib/learnerWords";
 import { publicUrl } from "@/lib/storage";
 import type { DailyWord } from "@/lib/daily";
 
@@ -12,7 +13,7 @@ export async function GET() {
   const [{ data: words, error }, { data: mistakes }] = await Promise.all([
     supabase
       .from("words")
-      .select("id, lemma, ru, pos, morphology, example, audio_path, state, reps, due_at"),
+      .select("id, lemma, ru, pos, morphology, example, audio_path, state, reps, due_at, chapter_id"),
     supabase
       .from("mistakes")
       .select("id, word_id, kind, source, payload")
@@ -25,7 +26,9 @@ export async function GET() {
   }
 
   const now = Date.now();
-  const dueWords: DailyWord[] = (words ?? [])
+  const done = await doneChapterIds(supabase);
+  const learner = learnerWords(words ?? [], done);
+  const dueWords: DailyWord[] = learner
     .filter((w) => new Date(w.due_at).getTime() <= now)
     .map((w) => ({
       id: w.id,
@@ -42,7 +45,7 @@ export async function GET() {
   return NextResponse.json({
     dueWords,
     mistakes: mistakes ?? [],
-    dictionary: (words ?? []).flatMap((w) =>
+    dictionary: learner.flatMap((w) =>
       w.lemma.split("/").map((part: string) => part.trim()),
     ),
   });

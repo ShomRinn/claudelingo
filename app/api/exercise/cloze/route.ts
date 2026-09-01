@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
+import { doneChapterIds, learnerWords } from "@/lib/learnerWords";
 import { pickClozeTasks } from "@/lib/morph/cloze";
 import type { FormWord } from "@/lib/morph/generate";
 import { interleaveByCase } from "@/lib/morph/targeted";
@@ -10,7 +11,7 @@ export async function GET(req: NextRequest) {
   const supabase = getSupabase();
   const { data, error } = await supabase
     .from("words")
-    .select("id, lemma, ru, pos, morphology")
+    .select("id, lemma, ru, pos, morphology, chapter_id")
     .not("morphology", "is", null);
   if (error) {
     console.error("[api/exercise/cloze]", error.message);
@@ -19,7 +20,7 @@ export async function GET(req: NextRequest) {
   // interleaving: падежи конструкций чередуются, а не идут блоками
   return NextResponse.json({
     tasks: interleaveByCase(
-      pickClozeTasks((data ?? []) as FormWord[], count),
+      pickClozeTasks(learnerWords(data ?? [], await doneChapterIds(supabase)) as unknown as FormWord[], count),
       (t) => t.template.caseKey,
     ),
   });

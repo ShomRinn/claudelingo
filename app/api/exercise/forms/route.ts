@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
+import { doneChapterIds, learnerWords } from "@/lib/learnerWords";
 import { pickFormExercises, type FormWord } from "@/lib/morph/generate";
 import { caseOf, interleaveByCase } from "@/lib/morph/targeted";
 
@@ -12,14 +13,16 @@ export async function GET(req: NextRequest) {
   const supabase = getSupabase();
   const { data, error } = await supabase
     .from("words")
-    .select("id, lemma, ru, pos, morphology, state")
+    .select("id, lemma, ru, pos, morphology, state, chapter_id")
     .not("morphology", "is", null);
   if (error) {
     console.error("[api/exercise/forms]", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  const words = (data ?? []) as (FormWord & { state: string })[];
+  // только слова пройденных глав и импортированных колод
+  const done = await doneChapterIds(supabase);
+  const words = learnerWords(data ?? [], done) as unknown as (FormWord & { state: string })[];
   const started = words.filter((w) => w.state !== "new");
   // добор новыми — из последних добавленных (свежие главы в приоритете)
   const fresh = words

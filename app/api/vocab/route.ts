@@ -3,6 +3,7 @@ import { getSupabase } from "@/lib/supabase";
 import { publicUrl } from "@/lib/storage";
 import { isCompleteNounParadigm } from "@/lib/morph/types";
 import { topicOf } from "@/lib/cards";
+import { doneChapterIds, learnerWords } from "@/lib/learnerWords";
 
 /** Выучено = стабильность от месяца в state review. */
 const LEARNED_STABILITY_DAYS = 30;
@@ -21,7 +22,7 @@ export async function GET(req: NextRequest) {
   const { data, error } = await supabase
     .from("words")
     .select(
-      "id, lemma, ru, example, audio_path, morphology, state, stability, difficulty, reps, lapses, due_at, last_review, topic, chapter:chapters(title)",
+      "id, lemma, ru, example, audio_path, morphology, state, stability, difficulty, reps, lapses, due_at, last_review, topic, chapter_id, chapter:chapters(title)",
     )
     .order("due_at");
   if (error) {
@@ -32,7 +33,9 @@ export async function GET(req: NextRequest) {
   // готовый публичный URL озвучки — для автоплея на клиенте;
   // has_table — есть ли полная таблица склонения (сама парадигма не нужна);
   // topic — своя тема импортированной карточки или название главы урока
-  const all = (data ?? []).map(({ morphology, chapter, topic, ...w }) => ({
+  // слова непройденных глав в словарь не попадают (уроки прегенерированы)
+  const done = await doneChapterIds(supabase);
+  const all = learnerWords(data ?? [], done).map(({ morphology, chapter, topic, ...w }) => ({
     ...w,
     audio_url: w.audio_path ? publicUrl("audio", w.audio_path) : null,
     has_table: isCompleteNounParadigm(morphology),

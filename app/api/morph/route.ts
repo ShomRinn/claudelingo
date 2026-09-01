@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
+import { doneChapterIds, learnerWords } from "@/lib/learnerWords";
 import { complete } from "@/lib/llm";
 import { MAX_TOKENS, MODELS } from "@/lib/config";
 import { extractJson } from "@/lib/analyze";
@@ -43,14 +44,18 @@ export async function GET(req: NextRequest) {
 
   const { data, error } = await supabase
     .from("words")
-    .select("id, lemma")
+    .select("id, lemma, chapter_id")
     .is("morphology", null)
     .order("id");
   if (error) {
     console.error("[api/morph]", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
-  return NextResponse.json({ pending: data ?? [] });
+  // формы заполняем только словам, доступным ученику (пройденные главы)
+  const pending = learnerWords(data ?? [], await doneChapterIds(supabase)).map(
+    ({ id, lemma }) => ({ id, lemma }),
+  );
+  return NextResponse.json({ pending });
 }
 
 async function generateMorph(

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
+import { doneChapterIds, learnerWords } from "@/lib/learnerWords";
 import { publicUrl } from "@/lib/storage";
 import { selectWeakWords, type WeakWordInput } from "@/lib/weakSpots";
 
@@ -11,7 +12,7 @@ export async function GET(req: NextRequest) {
   const [{ data: words, error }, { data: mistakes }] = await Promise.all([
     supabase
       .from("words")
-      .select("id, lemma, ru, state, stability, difficulty, lapses, audio_path"),
+      .select("id, lemma, ru, state, stability, difficulty, lapses, audio_path, chapter_id"),
     supabase.from("mistakes").select("word_id").is("cleared_at", null),
   ]);
   if (error) {
@@ -23,7 +24,7 @@ export async function GET(req: NextRequest) {
     (mistakes ?? []).map((m) => m.word_id).filter((id): id is number => Boolean(id)),
   );
   const weak = selectWeakWords(
-    (words ?? []).map(
+    learnerWords(words ?? [], await doneChapterIds(supabase)).map(
       (w): WeakWordInput => ({
         ...w,
         audio_url: w.audio_path ? publicUrl("audio", w.audio_path) : null,

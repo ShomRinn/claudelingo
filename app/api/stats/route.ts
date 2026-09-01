@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabase } from "@/lib/supabase";
+import { doneChapterIds, learnerWords } from "@/lib/learnerWords";
 
 /** Выучено = стабильность от месяца в состоянии review (как в /api/vocab). */
 const LEARNED_STABILITY_DAYS = 30;
@@ -28,7 +29,7 @@ export async function GET() {
     supabase.from("dialogues").select("created_at"),
     supabase.from("stories").select("created_at"),
     supabase.from("mined_cards").select("created_at"),
-    supabase.from("words").select("created_at, state, stability"),
+    supabase.from("words").select("created_at, state, stability, chapter_id"),
   ]);
   const firstError =
     reviews.error ?? lessons.error ?? dialogues.error ?? stories.error ?? mined.error ?? words.error;
@@ -49,7 +50,7 @@ export async function GET() {
   }
 
   // рост словаря: суммарное число слов на конец каждой недели
-  const wordRows = words.data ?? [];
+  const wordRows = learnerWords(words.data ?? [], await doneChapterIds(supabase));
   const byWeek = new Map<string, number>();
   for (const w of wordRows) {
     const key = weekStart(w.created_at);
