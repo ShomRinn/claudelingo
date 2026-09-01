@@ -90,7 +90,7 @@ describe("buildDailySession", () => {
       byWord.set(s.show.word.id, list);
     }
     for (const modes of byWord.values()) {
-      expect(modes).toEqual(["flip", "typed", "dictation"]);
+      expect(modes).toEqual(["choice", "typed", "dictation"]);
     }
     expect(byWord.size).toBeGreaterThan(0);
   });

@@ -73,9 +73,9 @@ export function advanceSession<T extends { id: number }>(
  * Градуированное повторение (шаг 50, Pimsleur): новое слово после первого
  * показа всплывает в той же сессии ещё дважды с нарастающими зазорами
  * (~1 мин, ~5 мин, ~15 мин — в позициях очереди), каждый раз другим
- * режимом: узнавание → ввод → диктант. В FSRS уходит только последний показ.
+ * режимом: выбор перевода → ввод → диктант. В FSRS уходит только последний показ.
  */
-export const GRADUATION_MODES = ["flip", "typed", "dictation"] as const;
+export const GRADUATION_MODES = ["choice", "typed", "dictation"] as const;
 export type GraduationMode = (typeof GRADUATION_MODES)[number];
 
 /** Зазоры между показами одного слова, в позициях очереди. */

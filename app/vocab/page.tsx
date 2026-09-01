@@ -11,6 +11,8 @@ import type { SrsRating } from "@/lib/srs";
 import { damerauLevenshtein, diffLetters, type TypedVerdict } from "@/lib/answer";
 import { checkLtAnswer, checkRuAnswer, verdictToRating } from "@/lib/typedReview";
 import InputTask from "@/components/InputTask";
+import ChoiceExercise from "@/components/ChoiceExercise";
+import { buildTranslationChoice } from "@/lib/choiceOptions";
 import { loadModeHistory, pickReviewMode, saveModeHistory, type ReviewMode } from "@/lib/modeScheduler";
 import { blankWord, splitExample } from "@/lib/wordCloze";
 import {
@@ -281,20 +283,21 @@ export default function VocabPage() {
   const word = show?.word ?? null;
   type RenderKind =
     | "flip"
+    | "choice"
     | "manual-typed"
     | "input-ru-lt"
     | "input-lt-ru"
     | "input-dictation"
     | "input-cloze";
   const renderKind: RenderKind = (() => {
-    if (show?.mode === "flip") return "flip";
+    if (show?.mode === "choice") return "choice";
     if (show?.mode === "typed") return "input-ru-lt";
     if (show?.mode === "dictation") return "input-dictation";
     if (mode === "flip") return "flip";
     if (mode === "typed") return "manual-typed";
-    switch (show?.schedMode ?? "flip") {
-      case "flip":
-        return "flip";
+    switch (show?.schedMode ?? "choice") {
+      case "choice":
+        return "choice";
       case "typed-ru-lt":
         return "input-ru-lt";
       case "typed-lt-ru":
@@ -418,7 +421,12 @@ export default function VocabPage() {
         body: JSON.stringify({
           wordId: w.id,
           kind: "lexical",
-          source: renderKind === "flip" ? "flashcard" : `typed-${direction}`,
+          source:
+            renderKind === "flip"
+              ? "flashcard"
+              : renderKind === "choice"
+                ? "choice"
+                : `typed-${direction}`,
           payload: {
             lemma: w.lemma,
             ru: w.ru,
@@ -639,6 +647,45 @@ export default function VocabPage() {
           <p className="mt-4 text-center text-xs font-medium tracking-wide text-accent uppercase">
             Новое слово · показ {(show.stage ?? 0) + 1} из 3
           </p>
+        )}
+
+        {renderKind === "choice" && word && (
+          <div
+            key={`choice-${show!.id}-${answeredCount}`}
+            className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm"
+          >
+            {(() => {
+              const choice = buildTranslationChoice(
+                word.ru,
+                state.phase === "ready" ? state.due.map((w) => w.ru) : [],
+                show!.id * 31 + answeredCount,
+              );
+              // в словаре одно слово — выбирать не из чего, просим ввод
+              if (!choice) {
+                return (
+                  <InputTask
+                    header="Переведи на русский"
+                    prompt={<p className="font-heading text-3xl font-semibold">{word.lemma}</p>}
+                    audioUrl={settings.autoPlay ? word.audio_url : null}
+                    placeholder="перевод…"
+                    check={(input) => checkRuAnswer(input, word.ru)}
+                    correctDisplay={word.ru}
+                    onNext={(v) => void submitRating(verdictToRating(v))}
+                  />
+                );
+              }
+              return (
+                <ChoiceExercise
+                  exercise={{
+                    question: `Что значит «${word.lemma}»?`,
+                    options: choice.options,
+                    correct: choice.correct,
+                  }}
+                  onNext={(ok) => void submitRating(ok ? "good" : "again")}
+                />
+              );
+            })()}
+          </div>
         )}
 
         {(renderKind === "input-ru-lt") && word && (

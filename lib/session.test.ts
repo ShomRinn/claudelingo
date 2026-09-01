@@ -81,7 +81,7 @@ describe("buildGraduatedQueue (шаг 50)", () => {
       .map((s, i) => ({ ...s, index: i }))
       .filter((s) => s.word.id === 1);
     expect(shows).toHaveLength(3);
-    expect(shows.map((s) => s.mode)).toEqual(["flip", "typed", "dictation"]);
+    expect(shows.map((s) => s.mode)).toEqual(["choice", "typed", "dictation"]);
     const gap1 = shows[1].index - shows[0].index;
     const gap2 = shows[2].index - shows[1].index;
     expect(gap1).toBe(GRADUATION_GAPS[0] + 1);
@@ -107,10 +107,10 @@ describe("buildGraduatedQueue (шаг 50)", () => {
   it("короткая очередь: показы клампятся в конец, но все присутствуют", () => {
     const queue = buildGraduatedQueue([], [word(1)]);
     expect(queue).toHaveLength(3);
-    expect(queue.map((s) => s.mode)).toEqual(["flip", "typed", "dictation"]);
+    expect(queue.map((s) => s.mode)).toEqual(["choice", "typed", "dictation"]);
     // обычные показы совместимы с advanceSession
     const session = createSession(queue);
-    expect(currentItem(session)!.mode).toBe("flip");
+    expect(currentItem(session)!.mode).toBe("choice");
   });
 });
 

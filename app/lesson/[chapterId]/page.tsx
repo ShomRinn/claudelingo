@@ -41,7 +41,7 @@ import {
   serializePractice,
 } from "@/lib/practiceSession";
 import { loadStrictMode, saveStrictMode } from "@/lib/strictMode";
-import SessionNav from "@/components/SessionNav";
+import { SessionArrows, SessionBanners, StrictToggle } from "@/components/SessionNav";
 import { checkLtAnswer, checkRuAnswer } from "@/lib/typedReview";
 import { checkTyped } from "@/lib/answer";
 import { checkEnding } from "@/lib/morph/ending";
@@ -627,16 +627,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
                 {viewIndex + 1} / {items.length}
               </span>
             </div>
-            <SessionNav
-              viewIndex={viewIndex}
-              frontier={exerciseIndex}
-              strict={strict}
-              onStrictChange={(on) => {
-                setStrict(on);
-                saveStrictMode(on);
-              }}
-              onBack={navBack}
-              onForward={navForward}
+            <SessionBanners
               result={viewIndex < exerciseIndex ? (results[viewIndex] ?? null) : null}
               strictBlocked={strictBlocked}
             />
@@ -645,6 +636,23 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
               className="card-enter mt-4 rounded-2xl bg-surface p-6 shadow-sm"
             >
               {renderItem(items[viewIndex])}
+            </div>
+            <div className="mt-3">
+              <SessionArrows
+                viewIndex={viewIndex}
+                frontier={exerciseIndex}
+                onBack={navBack}
+                onForward={navForward}
+              />
+            </div>
+            <div className="mt-6 rounded-2xl bg-surface p-4 text-sm shadow-sm">
+              <StrictToggle
+                strict={strict}
+                onChange={(on) => {
+                  setStrict(on);
+                  saveStrictMode(on);
+                }}
+              />
             </div>
           </div>
         )}

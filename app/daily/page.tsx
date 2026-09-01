@@ -25,19 +25,13 @@ import {
   type ClientSettings,
 } from "@/lib/clientSettings";
 import { loadStrictMode, saveStrictMode } from "@/lib/strictMode";
-import SessionNav from "@/components/SessionNav";
+import { SessionArrows, SessionBanners, StrictToggle } from "@/components/SessionNav";
+import { buildTranslationChoice } from "@/lib/choiceOptions";
 
 type State =
   | { phase: "loading" }
   | { phase: "error"; message: string }
-  | { phase: "ready"; items: DailyItem[]; dictionary: string[] };
-
-const RATING_BUTTONS: { rating: SrsRating; label: string; classes: string }[] = [
-  { rating: "again", label: "Снова", classes: "border-danger text-danger" },
-  { rating: "hard", label: "Трудно", classes: "border-accent text-accent" },
-  { rating: "good", label: "Хорошо", classes: "border-success text-success" },
-  { rating: "easy", label: "Легко", classes: "border-foreground/40 text-foreground/70" },
-];
+  | { phase: "ready"; items: DailyItem[]; dictionary: string[]; ruPool: string[] };
 
 export default function DailyPage() {
   const [state, setState] = useState<State>({ phase: "loading" });
@@ -86,7 +80,12 @@ export default function DailyPage() {
       sessionSize: size,
       modeHistory: loadModeHistory(),
     });
-    setState({ phase: "ready", items, dictionary: body.dictionary ?? [] });
+    setState({
+      phase: "ready",
+      items,
+      dictionary: body.dictionary ?? [],
+      ruPool: (body.dueWords as DailyWord[]).map((w) => w.ru),
+    });
     const pairs = pickMatchPairs(
       (body.dueWords as DailyWord[]).map((w) => ({ id: w.id, lemma: w.lemma, ru: w.ru })),
     );
@@ -112,6 +111,7 @@ export default function DailyPage() {
   const item = viewIndex < items.length ? items[viewIndex] : null;
   const done = state.phase === "ready" && items.length > 0 && index >= items.length;
   const dictionary = state.phase === "ready" ? state.dictionary : [];
+  const ruPool = state.phase === "ready" ? state.ruPool : [];
   /** повтор — просматриваем уже отвеченное или переигрываем после строгого стопа */
   const firstAttempt = viewIndex >= results.length || results[viewIndex] == null;
 
@@ -217,48 +217,47 @@ export default function DailyPage() {
             ? "ru-lt"
             : show.mode === "dictation"
               ? "dictation"
-              : show.mode === "flip"
-                ? "flip"
-                : (show.schedMode ?? "flip");
-        if (kind === "flip" || kind === "cloze") {
+              : show.mode === "choice"
+                ? "choice"
+                : (show.schedMode ?? "choice");
+        if (kind === "choice") {
+          // выбор перевода вместо самооценки; мало слов — откат к вводу
+          const choice = buildTranslationChoice(w.ru, ruPool, show.id * 31 + attempt);
+          if (choice) {
+            return (
+              <div>
+                {show.mode && (
+                  <p className="mb-3 text-center text-xs font-medium tracking-wide text-accent uppercase">
+                    Новое слово · показ {(show.stage ?? 0) + 1} из 3
+                  </p>
+                )}
+                <ChoiceExercise
+                  exercise={{
+                    question: `Что значит «${w.lemma}»?`,
+                    options: choice.options,
+                    correct: choice.correct,
+                  }}
+                  onNext={(ok) => void submitWordRating(w, show.final, ok ? "good" : "again")}
+                />
+              </div>
+            );
+          }
+        }
+        if (kind === "choice" || kind === "typed-lt-ru") {
           return (
-            <div className="text-center">
-              {show.mode && (
-                <p className="mb-2 text-xs font-medium tracking-wide text-accent uppercase">
-                  Новое слово · показ {(show.stage ?? 0) + 1} из 3
-                </p>
-              )}
-              <p className="text-sm text-foreground/70">вспомни перевод</p>
-              <p className="mt-3 font-heading text-4xl font-semibold">{w.lemma}</p>
-              {revealed ? (
-                <>
-                  <p className="mt-3 font-heading text-2xl">{w.ru}</p>
-                  {w.example && (
-                    <p className="mt-2 text-sm text-foreground/70 italic">{w.example}</p>
-                  )}
-                  <div className="mt-5 grid grid-cols-4 gap-2">
-                    {RATING_BUTTONS.map(({ rating, label, classes }) => (
-                      <button
-                        key={rating}
-                        type="button"
-                        onClick={() => void submitWordRating(w, show.final, rating)}
-                        className={`rounded-xl border bg-surface px-2 py-3 text-sm font-medium ${classes}`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setRevealed(true)}
-                  className="mt-5 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
-                >
-                  Показать
-                </button>
-              )}
-            </div>
+            <InputTask
+              header={
+                show.mode
+                  ? `Новое слово · показ ${(show.stage ?? 0) + 1} из 3`
+                  : "Переведи на русский"
+              }
+              prompt={<p className="font-heading text-3xl font-semibold">{w.lemma}</p>}
+              audioUrl={w.audioUrl}
+              placeholder="перевод…"
+              check={(input) => checkRuAnswer(input, w.ru)}
+              correctDisplay={w.ru}
+              onNext={(v) => void submitWordRating(w, show.final, verdictToRating(v))}
+            />
           );
         }
         if (kind === "ru-lt" || kind === "typed-ru-lt") {
@@ -269,19 +268,6 @@ export default function DailyPage() {
               placeholder="žodis…"
               check={(input) => checkLtAnswer(input, w.lemma, { dictionary })}
               correctDisplay={w.lemma}
-              onNext={(v) => void submitWordRating(w, show.final, verdictToRating(v))}
-            />
-          );
-        }
-        if (kind === "typed-lt-ru") {
-          return (
-            <InputTask
-              header="Переведи на русский"
-              prompt={<p className="font-heading text-3xl font-semibold">{w.lemma}</p>}
-              audioUrl={w.audioUrl}
-              placeholder="перевод…"
-              check={(input) => checkRuAnswer(input, w.ru)}
-              correctDisplay={w.ru}
               onNext={(v) => void submitWordRating(w, show.final, verdictToRating(v))}
             />
           );
@@ -300,8 +286,67 @@ export default function DailyPage() {
       }
       case "mistake": {
         const m = current.mistake;
-        const front = String(m.payload.lemma ?? m.payload.question ?? "");
-        const back = String(m.payload.ru ?? m.payload.correct ?? "");
+        const p = m.payload;
+        // прошлая ошибка на выбор варианта — переспрашиваем тем же вопросом
+        if (
+          Array.isArray(p.options) &&
+          typeof p.correct === "number" &&
+          typeof p.question === "string"
+        ) {
+          return (
+            <div>
+              <p className="mb-3 text-center text-sm font-medium tracking-wide text-danger uppercase">
+                Работа над ошибкой
+              </p>
+              <ChoiceExercise
+                exercise={{
+                  question: p.question,
+                  options: p.options.map(String),
+                  correct: p.correct,
+                }}
+                onNext={(ok) => void resolveMistake(m, ok)}
+              />
+            </div>
+          );
+        }
+        // вопрос с текстовым ответом (пропуск в фразе и т.п.)
+        if (typeof p.question === "string" && typeof p.correct === "string") {
+          const expected = p.correct;
+          return (
+            <InputTask
+              header="Работа над ошибкой"
+              prompt={
+                <div>
+                  <p className="font-heading text-2xl font-semibold">{p.question}</p>
+                  {typeof p.ru === "string" && (
+                    <p className="mt-1 text-sm text-foreground/70">{p.ru}</p>
+                  )}
+                </div>
+              }
+              placeholder="ответ…"
+              check={(input) => checkLtAnswer(input, expected, { dictionary })}
+              correctDisplay={expected}
+              onNext={(v) => void resolveMistake(m, v !== "wrong")}
+            />
+          );
+        }
+        // слово: переведи с русского на литовский, как в исходном задании
+        if (typeof p.lemma === "string" && typeof p.ru === "string") {
+          const lemma = p.lemma;
+          return (
+            <InputTask
+              header="Работа над ошибкой · впиши по-литовски"
+              prompt={<p className="font-heading text-3xl font-semibold">{p.ru}</p>}
+              placeholder="žodis…"
+              check={(input) => checkLtAnswer(input, lemma, { dictionary })}
+              correctDisplay={lemma}
+              onNext={(v) => void resolveMistake(m, v !== "wrong")}
+            />
+          );
+        }
+        // нет данных для автопроверки — старая карточка-самопроверка
+        const front = String(p.lemma ?? p.question ?? "");
+        const back = String(p.ru ?? p.correct ?? "");
         return (
           <div className="text-center">
             <p className="text-sm font-medium tracking-wide text-danger uppercase">
@@ -496,16 +541,7 @@ export default function DailyPage() {
               />
             </div>
             {(!warmup || warmupDone) && (
-              <SessionNav
-                viewIndex={viewIndex}
-                frontier={index}
-                strict={strict}
-                onStrictChange={(on) => {
-                  setStrict(on);
-                  saveStrictMode(on);
-                }}
-                onBack={navBack}
-                onForward={navForward}
+              <SessionBanners
                 result={viewIndex < index ? (results[viewIndex] ?? null) : null}
                 strictBlocked={strictBlocked}
               />
@@ -588,8 +624,28 @@ export default function DailyPage() {
           </div>
         )}
 
+        {item && !done && (!warmup || warmupDone) && (
+          <div className="mt-3">
+            <SessionArrows
+              viewIndex={viewIndex}
+              frontier={index}
+              onBack={navBack}
+              onForward={navForward}
+            />
+          </div>
+        )}
+
         {state.phase === "ready" && (
           <div className="mt-8 rounded-2xl bg-surface p-4 text-sm shadow-sm">
+            <div className="mb-3">
+              <StrictToggle
+                strict={strict}
+                onChange={(on) => {
+                  setStrict(on);
+                  saveStrictMode(on);
+                }}
+              />
+            </div>
             <div className="flex items-center justify-between gap-3">
               <label htmlFor="retention" className="text-foreground/70">
                 Целевое удержание: {Math.round(settings.desiredRetention * 100)}%

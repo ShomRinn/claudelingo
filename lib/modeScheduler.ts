@@ -5,7 +5,7 @@
  */
 
 export const REVIEW_MODES = [
-  "flip", // lt→ru узнавание
+  "choice", // lt→ru выбор перевода из вариантов
   "typed-lt-ru", // lt→ru ввод перевода
   "typed-ru-lt", // ru→lt ввод слова
   "dictation", // диктант по озвучке

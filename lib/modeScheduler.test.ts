@@ -33,10 +33,10 @@ describe("pickReviewMode", () => {
   it("единственный доступный режим допускает повтор (не зацикливается)", () => {
     const mode = pickReviewMode({
       reps: 5,
-      lastMode: "flip",
+      lastMode: "choice",
       hasAudio: false,
       hasCloze: false,
     });
-    expect(["flip", "typed-lt-ru", "typed-ru-lt"]).toContain(mode);
+    expect(["choice", "typed-lt-ru", "typed-ru-lt"]).toContain(mode);
   });
 });

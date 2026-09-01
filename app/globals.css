@@ -265,6 +265,19 @@ button:active:not(:disabled) {
 .lesson-theory tbody tr:nth-child(even) td {
   background: color-mix(in srgb, var(--foreground) 3%, transparent);
 }
+/* узкие экраны: таблица ужимается в ширину экрана — мельче шрифт,
+   плотнее ячейки, заголовкам можно переноситься; боковой скролл
+   внутри .table-wrap остаётся только последним спасением */
+@media (max-width: 600px) {
+  .lesson-theory table { font-size: 0.78rem; }
+  .lesson-theory th,
+  .lesson-theory td {
+    padding: 0.4em 0.45em;
+    white-space: normal;
+    overflow-wrap: break-word;
+    hyphens: auto;
+  }
+}
 /* первая колонка — «ключ» строки, слегка выделяем */
 .lesson-theory td:first-child {
   font-weight: 500;

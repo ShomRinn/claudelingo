@@ -1,72 +1,28 @@
 "use client";
 
 /**
- * Навигация по сессии заданий (тренировка дня, практика урока):
- * стрелки назад/вперёд, позиция, галочка «только после верного ответа»
- * и плашки повтора/строгого режима. Счёт и интервалы повторений всегда
- * фиксируются по первой попытке — повторы ни на что не влияют.
+ * Навигация по сессии заданий (тренировка дня, практика урока), тремя
+ * блоками: плашки повтора/строгого стопа — над карточкой, стрелки
+ * назад/вперёд — под карточкой, галочка «только после верного ответа» —
+ * в блоке настроек. Счёт и интервалы повторений всегда фиксируются по
+ * первой попытке — повторы ни на что не влияют.
  */
 export type FirstResult = "c" | "w" | null;
 
-type Props = {
-  viewIndex: number;
-  frontier: number;
-  strict: boolean;
-  onStrictChange: (on: boolean) => void;
-  onBack: () => void;
-  onForward: () => void;
-  /** результат первой попытки просматриваемого задания */
+export function SessionBanners({
+  result,
+  strictBlocked,
+}: {
+  /** результат первой попытки просматриваемого задания (повтор) */
   result: FirstResult;
   /** строгий режим только что не пустил дальше */
   strictBlocked: boolean;
-};
-
-export default function SessionNav({
-  viewIndex,
-  frontier,
-  strict,
-  onStrictChange,
-  onBack,
-  onForward,
-  result,
-  strictBlocked,
-}: Props) {
+}) {
+  if (result === null && !strictBlocked) return null;
   return (
     <div className="mt-3">
-      <div className="flex items-center justify-between gap-3">
-        <span className="flex items-center gap-1">
-          <button
-            type="button"
-            disabled={viewIndex === 0}
-            onClick={onBack}
-            aria-label="Предыдущее задание"
-            className="rounded-lg bg-foreground/5 px-3 py-1.5 text-sm hover:bg-foreground/10 disabled:opacity-30"
-          >
-            ‹
-          </button>
-          <button
-            type="button"
-            disabled={viewIndex >= frontier}
-            onClick={onForward}
-            aria-label="Следующее задание"
-            className="rounded-lg bg-foreground/5 px-3 py-1.5 text-sm hover:bg-foreground/10 disabled:opacity-30"
-          >
-            ›
-          </button>
-        </span>
-        <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground/70">
-          <input
-            type="checkbox"
-            checked={strict}
-            onChange={(e) => onStrictChange(e.target.checked)}
-            className="h-4 w-4 accent-[var(--color-accent)]"
-          />
-          дальше только после верного ответа
-        </label>
-      </div>
-
       {result !== null && (
-        <p className="mt-2 rounded-lg bg-foreground/5 px-3 py-2 text-xs text-foreground/70">
+        <p className="rounded-lg bg-foreground/5 px-3 py-2 text-xs text-foreground/70">
           Повтор задания · первый ответ:{" "}
           {result === "c" ? (
             <span className="font-medium text-success">верный ✓</span>
@@ -82,5 +38,61 @@ export default function SessionNav({
         </p>
       )}
     </div>
+  );
+}
+
+export function SessionArrows({
+  viewIndex,
+  frontier,
+  onBack,
+  onForward,
+}: {
+  viewIndex: number;
+  frontier: number;
+  onBack: () => void;
+  onForward: () => void;
+}) {
+  return (
+    <span className="flex items-center gap-1">
+      <button
+        type="button"
+        disabled={viewIndex === 0}
+        onClick={onBack}
+        aria-label="Предыдущее задание"
+        className="rounded-lg bg-foreground/5 px-3.5 py-2 text-sm hover:bg-foreground/10 disabled:opacity-30"
+      >
+        ‹
+      </button>
+      <button
+        type="button"
+        disabled={viewIndex >= frontier}
+        onClick={onForward}
+        aria-label="Следующее задание"
+        className="rounded-lg bg-foreground/5 px-3.5 py-2 text-sm hover:bg-foreground/10 disabled:opacity-30"
+      >
+        ›
+      </button>
+      <span className="ml-2 text-xs text-foreground/50">к прошлым заданиям</span>
+    </span>
+  );
+}
+
+export function StrictToggle({
+  strict,
+  onChange,
+}: {
+  strict: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-3">
+      <span className="text-foreground/70">Дальше только после верного ответа</span>
+      <input
+        type="checkbox"
+        checked={strict}
+        onChange={(e) => onChange(e.target.checked)}
+        className="h-4 w-4 accent-[var(--color-accent)]"
+      />
+    </label>
   );
 }
