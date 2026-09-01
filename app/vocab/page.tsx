@@ -293,8 +293,7 @@ export default function VocabPage() {
   const renderKind: RenderKind = (() => {
     if (show?.mode === "choice") return "choice";
     if (show?.mode === "typed") return "input-ru-lt";
-    // диктант без готовой озвучки не работает — вместо него перевод
-    if (show?.mode === "dictation") return word?.audio_url ? "input-dictation" : "input-lt-ru";
+    if (show?.mode === "dictation") return "input-dictation";
     if (mode === "flip") return "flip";
     if (mode === "typed") return "manual-typed";
     switch (show?.schedMode ?? "choice") {
@@ -710,6 +709,7 @@ export default function VocabPage() {
               header="Диктант · напиши, что слышишь"
               prompt={<p className="text-4xl">🎧</p>}
               audioUrl={word.audio_url}
+              audioWordId={word.id}
               placeholder="ką girdi…"
               check={(input) => checkLtAnswer(input, word.lemma, { dictionary: state.phase === "ready" ? state.dictionary : [] })}
               correctDisplay={`${word.lemma} — ${word.ru}`}

@@ -22,6 +22,8 @@ type Props = {
   placeholder?: string;
   /** озвучка: автоплей при появлении + кнопка повтора */
   audioUrl?: string | null;
+  /** нет готовой озвучки — карточка сгенерирует её сама (/api/tts, кэш в БД) */
+  audioWordId?: number;
   check: (input: string) => TypedVerdict;
   correctDisplay: string;
   /** «Почему так?» при неверном ответе */
@@ -36,6 +38,7 @@ export default function InputTask({
   inputPrefix,
   placeholder,
   audioUrl,
+  audioWordId,
   check,
   correctDisplay,
   why,
@@ -43,15 +46,18 @@ export default function InputTask({
 }: Props) {
   const [input, setInput] = useState("");
   const [verdict, setVerdict] = useState<TypedVerdict | null>(null);
+  const [audioState, setAudioState] = useState<"idle" | "loading" | "error">("idle");
   const inputRef = useRef<HTMLInputElement>(null);
   /** двойной Enter/клик на вердикте не должен дважды дёргать onNext */
   const advancedRef = useRef(false);
   /** один Audio-элемент: повторные клики не наслаивают звучание */
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioSrcRef = useRef<string | null>(audioUrl ?? null);
+  const fetchingRef = useRef(false);
 
-  function playAudio() {
-    if (!audioUrl) return;
-    audioRef.current ??= new Audio(audioUrl);
+  function startPlayback() {
+    if (!audioSrcRef.current) return;
+    audioRef.current ??= new Audio(audioSrcRef.current);
     const audio = audioRef.current;
     // клик во время воспроизведения перезапускает с начала, а не дублирует
     audio.pause();
@@ -61,11 +67,33 @@ export default function InputTask({
     });
   }
 
+  function playAudio() {
+    if (audioSrcRef.current) {
+      startPlayback();
+      return;
+    }
+    if (!audioWordId || fetchingRef.current) return;
+    fetchingRef.current = true;
+    setAudioState("loading");
+    void (async () => {
+      try {
+        const res = await fetch(`/api/tts?wordId=${audioWordId}`);
+        if (!res.ok) throw new Error("tts failed");
+        audioSrcRef.current = (await res.json()).url as string;
+        setAudioState("idle");
+        startPlayback();
+      } catch {
+        setAudioState("error");
+      } finally {
+        fetchingRef.current = false;
+      }
+    })();
+  }
+
   useEffect(() => {
     inputRef.current?.focus();
     playAudio();
-    const audio = audioRef.current;
-    return () => audio?.pause();
+    return () => audioRef.current?.pause();
     // задание монтируется один раз (key на родителе)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -91,13 +119,17 @@ export default function InputTask({
     <div className="text-center">
       <p className="text-sm text-foreground/70">{header}</p>
       <div className="mt-4">{prompt}</div>
-      {audioUrl && (
+      {(audioUrl || audioWordId) && (
         <button
           type="button"
           onClick={playAudio}
           className="mt-3 rounded-xl bg-foreground/5 px-4 py-2 text-sm font-medium hover:bg-foreground/10"
         >
-          🔊 Ещё раз
+          {audioState === "loading"
+            ? "⏳ Озвучиваю…"
+            : audioState === "error"
+              ? "↻ Не вышло — ещё раз"
+              : "🔊 Ещё раз"}
         </button>
       )}
       <div className="mt-4 flex items-baseline justify-center gap-0">

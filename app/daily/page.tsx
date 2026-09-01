@@ -287,7 +287,7 @@ export default function DailyPage() {
       case "word": {
         const { show } = current;
         const w = show.word;
-        let kind =
+        const kind =
           show.mode === "typed"
             ? "ru-lt"
             : show.mode === "dictation"
@@ -295,8 +295,6 @@ export default function DailyPage() {
               : show.mode === "choice"
                 ? "choice"
                 : (show.schedMode ?? "choice");
-        // диктант без готовой озвучки — глухая карточка; вместо него перевод
-        if (kind === "dictation" && !w.audioUrl) kind = "typed-lt-ru";
         if (kind === "choice") {
           // выбор перевода вместо самооценки; мало слов — откат к вводу
           const choice = buildTranslationChoice(w.ru, ruPool, show.id * 31 + attempt);
@@ -354,6 +352,7 @@ export default function DailyPage() {
             header={show.mode ? `Новое слово · показ ${(show.stage ?? 0) + 1} из 3 · диктант` : "Диктант"}
             prompt={<p className="text-4xl">🎧</p>}
             audioUrl={w.audioUrl}
+            audioWordId={w.id}
             placeholder="ką girdi…"
             check={(input) => checkLtAnswer(input, w.lemma, { dictionary })}
             correctDisplay={`${w.lemma} — ${w.ru}`}

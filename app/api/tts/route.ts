@@ -43,7 +43,8 @@ export async function GET(req: NextRequest) {
     console.log(
       `[tts] ${cached ? "кэш" : "генерация"}: ${audioPath(prefix, text, voiceId)}`,
     );
-    if (wordId && !cached) {
+    // и при попадании в кэш тоже: файл мог быть создан до записи пути в БД
+    if (wordId) {
       await supabase
         .from("words")
         .update({ audio_path: audioPath(prefix, text) })
