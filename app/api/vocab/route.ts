@@ -17,12 +17,14 @@ function embeddedTitle(chapter: unknown): string | null {
 
 export async function GET(req: NextRequest) {
   const dueOnly = req.nextUrl.searchParams.get("due") === "1";
+  // ?full=1 — с морфологией и частью речи (марафон строит дриллы сам)
+  const full = req.nextUrl.searchParams.get("full") === "1";
   const supabase = getSupabase();
 
   const { data, error } = await supabase
     .from("words")
     .select(
-      "id, lemma, ru, example, audio_path, morphology, state, stability, difficulty, reps, lapses, due_at, last_review, topic, chapter_id, chapter:chapters(title)",
+      "id, lemma, ru, example, audio_path, pos, morphology, state, stability, difficulty, reps, lapses, due_at, last_review, topic, chapter_id, chapter:chapters(title)",
     )
     .order("due_at");
   if (error) {
@@ -35,10 +37,11 @@ export async function GET(req: NextRequest) {
   // topic — своя тема импортированной карточки или название главы урока
   // слова непройденных глав в словарь не попадают (уроки прегенерированы)
   const done = await doneChapterIds(supabase);
-  const all = learnerWords(data ?? [], done).map(({ morphology, chapter, topic, ...w }) => ({
+  const all = learnerWords(data ?? [], done).map(({ morphology, pos, chapter, topic, ...w }) => ({
     ...w,
     audio_url: w.audio_path ? publicUrl("audio", w.audio_path) : null,
     has_table: isCompleteNounParadigm(morphology),
+    ...(full ? { morphology, pos } : {}),
     topic: topicOf({ topic, chapterTitle: embeddedTitle(chapter) }),
     // слово пришло из урока (тема — название главы), а не из импорта:
     // удаление такой темы необратимо выносит слова из пройденной главы

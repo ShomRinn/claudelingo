@@ -3,6 +3,7 @@ import {
   NEW_WORDS_PER_SESSION,
   type ShowItem,
 } from "./session";
+import { MATCH_PAIRS, pickMatchPairs, type MatchPair } from "./match";
 import { pickReviewMode, type ReviewMode } from "./modeScheduler";
 import { pickFormExercises, type FormExercise, type FormWord } from "./morph/generate";
 import { pickEndingExercises, type EndingExercise } from "./morph/ending";
@@ -30,10 +31,15 @@ export type DailyItem =
   | { kind: "form-choice"; exercise: FormExercise }
   | { kind: "ending"; exercise: EndingExercise }
   | { kind: "transform"; task: TransformTask }
-  | { kind: "cloze"; task: ClozeTask };
+  | { kind: "cloze"; task: ClozeTask }
+  | { kind: "match"; pairs: MatchPair[] }
+  | { kind: "assemble-word"; word: DailyWord }
+  | { kind: "speak"; word: DailyWord };
 
 export const DAILY_MISTAKES_CAP = 5;
 export const DAILY_GRAMMAR_CAP = 6;
+export const DAILY_ASSEMBLE_CAP = 2;
+export const DAILY_SPEAK_CAP = 2;
 
 function shuffle<T>(list: T[], rng: () => number): T[] {
   const copy = [...list];
@@ -77,6 +83,8 @@ export function buildDailySession(args: {
   mistakes: MistakeLike[];
   sessionSize: number;
   modeHistory?: Record<number, ReviewMode>;
+  /** Web Speech доступен — можно выдавать задания «произнеси» */
+  speech?: boolean;
   rng?: () => number;
 }): DailyItem[] {
   const rng = args.rng ?? Math.random;
@@ -85,6 +93,28 @@ export function buildDailySession(args: {
   const mistakeItems: DailyItem[] = shuffle(args.mistakes, rng)
     .slice(0, DAILY_MISTAKES_CAP)
     .map((mistake) => ({ kind: "mistake", mistake }));
+
+  // «собери пары» — обычное задание сессии (бывший разогрев)
+  const matchPairs = pickMatchPairs(
+    args.dueWords.map((w) => ({ id: w.id, lemma: w.lemma, ru: w.ru })),
+    rng,
+  );
+  const matchItems: DailyItem[] =
+    matchPairs.length === MATCH_PAIRS ? [{ kind: "match", pairs: matchPairs }] : [];
+
+  // сборка слова по буквам и произношение — по не самым коротким словам
+  const richWords = shuffle(
+    args.dueWords.filter((w) => w.lemma.split("/")[0].trim().length >= 4),
+    rng,
+  );
+  const assembleItems: DailyItem[] = richWords
+    .slice(0, DAILY_ASSEMBLE_CAP)
+    .map((word) => ({ kind: "assemble-word", word }));
+  const speakItems: DailyItem[] = args.speech
+    ? richWords.slice(DAILY_ASSEMBLE_CAP, DAILY_ASSEMBLE_CAP + DAILY_SPEAK_CAP).map(
+        (word): DailyItem => ({ kind: "speak", word }),
+      )
+    : [];
 
   const morphable = args.dueWords.filter((w) => w.morphology);
   const grammarItems: DailyItem[] = shuffle(
@@ -105,7 +135,8 @@ export function buildDailySession(args: {
     rng,
   ).slice(0, DAILY_GRAMMAR_CAP);
 
-  const wordBudget = Math.max(0, args.sessionSize - mistakeItems.length - grammarItems.length);
+  const extraItems = [...mistakeItems, ...grammarItems, ...matchItems, ...assembleItems, ...speakItems];
+  const wordBudget = Math.max(0, args.sessionSize - extraItems.length);
   const fresh = args.dueWords.filter((w) => w.state === "new");
   const reviews = shuffle(
     args.dueWords.filter((w) => w.state !== "new"),
@@ -136,5 +167,5 @@ export function buildDailySession(args: {
   );
   const wordItems: DailyItem[] = shows.map((show) => ({ kind: "word", show }));
 
-  return weave(wordItems, [...mistakeItems, ...grammarItems], rng);
+  return weave(wordItems, extraItems, rng);
 }

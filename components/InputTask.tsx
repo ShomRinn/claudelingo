@@ -28,6 +28,8 @@ type Props = {
   correctDisplay: string;
   /** «Почему так?» при неверном ответе */
   why?: { lemma: string; form: string; hint?: string };
+  /** пояснение после неточного ответа (пример употребления и т.п.) */
+  note?: React.ReactNode;
   onNext: (verdict: TypedVerdict) => void;
 };
 
@@ -42,6 +44,7 @@ export default function InputTask({
   check,
   correctDisplay,
   why,
+  note,
   onNext,
 }: Props) {
   const [input, setInput] = useState("");
@@ -199,6 +202,7 @@ export default function InputTask({
             Правильно:{" "}
             <span className="font-medium text-foreground">{correctDisplay}</span>
           </p>
+          {verdict !== "correct" && note}
           {verdict === "wrong" && why && (
             <WhyButton lemma={why.lemma} form={why.form} hint={why.hint} />
           )}

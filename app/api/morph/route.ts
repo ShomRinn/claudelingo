@@ -1,23 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { doneChapterIds, learnerWords } from "@/lib/learnerWords";
-import { complete } from "@/lib/llm";
-import { MAX_TOKENS, MODELS } from "@/lib/config";
-import { extractJson } from "@/lib/analyze";
-import { validatorResponseSchema } from "@/lib/lesson";
-import {
-  buildMorphSystemPrompt,
-  buildMorphUserPrompt,
-  buildMorphValidatorSystemPrompt,
-  morphResponseSchema,
-  paradigmForPos,
-  type MorphResponse,
-} from "@/lib/morph/fill";
-import type { Paradigm, Pos } from "@/lib/morph/types";
+import { fillWordMorphology } from "@/lib/morph/fillWord";
 
 export const maxDuration = 120;
-
-const MAX_REGENERATIONS = 2;
 
 /**
  * Без параметров — слова без морфологии (фронт заполняет по одному).
@@ -58,62 +44,6 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ pending });
 }
 
-async function generateMorph(
-  lemma: string,
-  ru: string,
-  validationErrors?: string[],
-): Promise<MorphResponse> {
-  const base = validationErrors?.length
-    ? `${buildMorphUserPrompt(lemma, ru)}\n\nПредыдущая парадигма содержала ошибки:\n- ${validationErrors.join("\n- ")}\nСоставь заново без этих ошибок.`
-    : buildMorphUserPrompt(lemma, ru);
-  let lastError = "";
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const prompt =
-      attempt === 0
-        ? base
-        : `${base}\n\nТвой прошлый ответ не прошёл проверку формата: ${lastError}\nИсправь и верни корректный JSON.`;
-    const raw = await complete({
-      model: MODELS.generator,
-      system: buildMorphSystemPrompt(),
-      messages: [{ role: "user", content: prompt }],
-      maxTokens: MAX_TOKENS.validate,
-    });
-    try {
-      const parsed = morphResponseSchema.parse(extractJson(raw));
-      paradigmForPos(parsed.pos, parsed.forms); // строгая схема — тоже формат
-      return parsed;
-    } catch (e) {
-      lastError = e instanceof Error ? e.message : String(e);
-    }
-  }
-  throw new Error(`Модель не вернула парадигму по схеме: ${lastError.slice(0, 300)}`);
-}
-
-async function validateMorph(
-  lemma: string,
-  pos: Pos,
-  forms: Record<string, string>,
-): Promise<{ ok: boolean; errors: string[] }> {
-  if (Object.keys(forms).length === 0) return { ok: true, errors: [] };
-  let lastError: unknown;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const raw = await complete({
-      model: MODELS.validator,
-      system: buildMorphValidatorSystemPrompt(),
-      messages: [
-        { role: "user", content: JSON.stringify({ lemma, pos, forms }) },
-      ],
-      maxTokens: MAX_TOKENS.validate,
-    });
-    try {
-      return validatorResponseSchema.parse(extractJson(raw));
-    } catch (e) {
-      lastError = e;
-    }
-  }
-  throw lastError;
-}
-
 /** Заполнить парадигму одного слова: {wordId}. Пишем только validated. */
 export async function POST(req: NextRequest) {
   let wordId = 0;
@@ -136,33 +66,19 @@ export async function POST(req: NextRequest) {
   if (!word) {
     return NextResponse.json({ error: `Слово ${wordId} не найдено` }, { status: 404 });
   }
-  if (word.morphology) {
-    return NextResponse.json({ pos: null, forms: word.morphology, cached: true });
-  }
 
-  let pos: Pos;
-  let paradigm: Paradigm;
   try {
-    let response = await generateMorph(word.lemma, word.ru);
-    let verdict = await validateMorph(word.lemma, response.pos, response.forms);
-    let regenerations = 0;
-    while (!verdict.ok && regenerations < MAX_REGENERATIONS) {
-      regenerations++;
-      response = await generateMorph(word.lemma, word.ru, verdict.errors);
-      verdict = await validateMorph(word.lemma, response.pos, response.forms);
+    const outcome = await fillWordMorphology(supabase, word);
+    if (outcome.status === "cached") {
+      return NextResponse.json({ pos: null, forms: outcome.forms, cached: true });
     }
-    console.log(
-      `[morph] ${word.lemma}: pos=${response.pos}, ok=${verdict.ok}, регенераций=${regenerations}`,
-    );
-    if (!verdict.ok) {
-      // дриллы строятся на формах — неподтверждённое не пишем
+    if (outcome.status === "rejected") {
       return NextResponse.json(
-        { error: `Валидатор не подтвердил формы: ${verdict.errors.join("; ").slice(0, 300)}` },
+        { error: `Валидатор не подтвердил формы: ${outcome.errors.join("; ").slice(0, 300)}` },
         { status: 422 },
       );
     }
-    pos = response.pos;
-    paradigm = paradigmForPos(response.pos, response.forms);
+    return NextResponse.json({ pos: outcome.pos, forms: outcome.forms, cached: false });
   } catch (e) {
     console.error("[api/morph]", e instanceof Error ? e.message : "Модель недоступна");
     return NextResponse.json(
@@ -170,14 +86,4 @@ export async function POST(req: NextRequest) {
       { status: 502 },
     );
   }
-
-  const { error: updateError } = await supabase
-    .from("words")
-    .update({ pos, morphology: paradigm })
-    .eq("id", wordId);
-  if (updateError) {
-    console.error("[api/morph]", updateError.message);
-    return NextResponse.json({ error: updateError.message }, { status: 500 });
-  }
-  return NextResponse.json({ pos, forms: paradigm, cached: false });
 }

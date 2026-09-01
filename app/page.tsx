@@ -233,6 +233,19 @@ export default function Home() {
               <span className="text-sm opacity-80 sm:hidden">→</span>
             </Link>
 
+            {program.chapters.some((c) => c.status === "done") && (
+              <Link
+                href="/marathon"
+                className="flex items-center justify-between gap-3 rounded-2xl bg-surface px-5 py-4 font-medium shadow-sm transition-transform hover:scale-[1.01]"
+              >
+                <span className="whitespace-nowrap">🔥 Марафон</span>
+                <span className="hidden text-sm text-foreground/70 sm:inline">
+                  бесконечная линия по пройденным темам →
+                </span>
+                <span className="text-sm text-foreground/70 sm:hidden">→</span>
+              </Link>
+            )}
+
             <Link
               href="/cards"
               className="flex items-center justify-between gap-3 rounded-2xl bg-surface px-5 py-4 font-medium shadow-sm transition-transform hover:scale-[1.01]"

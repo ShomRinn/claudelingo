@@ -9,7 +9,9 @@ import Mascot from "@/components/Mascot";
 import Spinner from "@/components/Spinner";
 import WhyButton from "@/components/WhyButton";
 import MatchGame from "@/components/MatchGame";
-import { pickMatchPairs, type MatchPair } from "@/lib/match";
+import LetterAssemble from "@/components/LetterAssemble";
+import SpeakTask from "@/components/SpeakTask";
+import { recordingSupported } from "@/lib/speech";
 import { buildDailySession, type DailyItem, type DailyWord } from "@/lib/daily";
 import { loadModeHistory, saveModeHistory } from "@/lib/modeScheduler";
 import { checkEnding } from "@/lib/morph/ending";
@@ -48,9 +50,6 @@ export default function DailyPage() {
   const [strictBlocked, setStrictBlocked] = useState(false);
   const [correctCount, setCorrectCount] = useState(0);
   const [revealed, setRevealed] = useState(false);
-  // разогрев Match (шаг 54) перед основной сессией
-  const [warmup, setWarmup] = useState<MatchPair[] | null>(null);
-  const [warmupDone, setWarmupDone] = useState(false);
   const busyRef = useRef(false);
 
   useEffect(() => {
@@ -82,8 +81,6 @@ export default function DailyPage() {
             dictionary: saved.dictionary,
             ruPool: saved.ruPool,
           });
-          setWarmup(null);
-          setWarmupDone(true);
           setIndex(saved.index);
           setViewIndex(saved.index);
           setAttempt(0);
@@ -108,6 +105,7 @@ export default function DailyPage() {
       mistakes: body.mistakes as MistakeLike[],
       sessionSize: size,
       modeHistory: loadModeHistory(),
+      speech: recordingSupported(),
     });
     const dictionary = body.dictionary ?? [];
     const ruPool = (body.dueWords as DailyWord[]).map((w) => w.ru);
@@ -125,11 +123,6 @@ export default function DailyPage() {
         // некритично
       }
     }
-    const pairs = pickMatchPairs(
-      (body.dueWords as DailyWord[]).map((w) => ({ id: w.id, lemma: w.lemma, ru: w.ru })),
-    );
-    setWarmup(pairs.length === 5 && items.length > 0 ? pairs : null);
-    setWarmupDone(false);
     setIndex(0);
     setViewIndex(0);
     setAttempt(0);
@@ -284,6 +277,16 @@ export default function DailyPage() {
     }).catch(() => null);
   }
 
+  /** Пояснение после ошибки в словарном задании: пример употребления. */
+  function exampleNote(w: DailyWord) {
+    if (!w.example) return undefined;
+    return (
+      <p className="mt-2 rounded-lg bg-foreground/5 px-3 py-2 text-left text-sm text-foreground/80">
+        {w.example}
+      </p>
+    );
+  }
+
   function renderItem(current: DailyItem) {
     switch (current.kind) {
       case "word": {
@@ -315,6 +318,7 @@ export default function DailyPage() {
                     correct: choice.correct,
                   }}
                   onNext={(ok) => void submitWordRating(w, show.final, ok ? "good" : "again")}
+                  explain={exampleNote(w)}
                 />
               </div>
             );
@@ -333,6 +337,7 @@ export default function DailyPage() {
               placeholder="перевод…"
               check={(input) => checkRuAnswer(input, w.ru)}
               correctDisplay={w.ru}
+              note={exampleNote(w)}
               onNext={(v) => void submitWordRating(w, show.final, verdictToRating(v))}
             />
           );
@@ -345,6 +350,7 @@ export default function DailyPage() {
               placeholder="žodis…"
               check={(input) => checkLtAnswer(input, w.lemma, { dictionary })}
               correctDisplay={w.lemma}
+              note={exampleNote(w)}
               onNext={(v) => void submitWordRating(w, show.final, verdictToRating(v))}
             />
           );
@@ -358,6 +364,7 @@ export default function DailyPage() {
             placeholder="ką girdi…"
             check={(input) => checkLtAnswer(input, w.lemma, { dictionary })}
             correctDisplay={`${w.lemma} — ${w.ru}`}
+            note={exampleNote(w)}
             onNext={(v) => void submitWordRating(w, show.final, verdictToRating(v))}
           />
         );
@@ -383,6 +390,13 @@ export default function DailyPage() {
                   correct: p.correct,
                 }}
                 onNext={(ok) => void resolveMistake(m, ok)}
+                explain={
+                  <WhyButton
+                    lemma={String(p.lemma ?? p.options[p.correct])}
+                    form={String(p.options[p.correct])}
+                    hint={p.question}
+                  />
+                }
               />
             </div>
           );
@@ -404,6 +418,11 @@ export default function DailyPage() {
               placeholder="ответ…"
               check={(input) => checkLtAnswer(input, expected, { dictionary })}
               correctDisplay={expected}
+              why={{
+                lemma: typeof p.lemma === "string" ? p.lemma : expected,
+                form: expected,
+                hint: p.question,
+              }}
               onNext={(v) => void resolveMistake(m, v !== "wrong")}
             />
           );
@@ -593,6 +612,30 @@ export default function DailyPage() {
             }}
           />
         );
+      case "match":
+        return (
+          <div>
+            <p className="mb-3 text-center text-sm text-foreground/70">Собери пары</p>
+            <MatchGame pairs={current.pairs} onDone={() => advance(true)} />
+          </div>
+        );
+      case "assemble-word":
+        return (
+          <LetterAssemble
+            lemma={current.word.lemma}
+            ru={current.word.ru}
+            onNext={(ok) => advance(ok)}
+          />
+        );
+      case "speak":
+        return (
+          <SpeakTask
+            lemma={current.word.lemma}
+            ru={current.word.ru}
+            wordId={current.word.id}
+            onNext={(ok) => advance(ok)}
+          />
+        );
     }
   }
 
@@ -618,12 +661,10 @@ export default function DailyPage() {
                 style={{ width: `${(index / items.length) * 100}%` }}
               />
             </div>
-            {(!warmup || warmupDone) && (
-              <SessionBanners
-                result={viewIndex < index ? (results[viewIndex] ?? null) : null}
-                strictBlocked={strictBlocked}
-              />
-            )}
+            <SessionBanners
+              result={viewIndex < index ? (results[viewIndex] ?? null) : null}
+              strictBlocked={strictBlocked}
+            />
           </>
         )}
 
@@ -680,20 +721,7 @@ export default function DailyPage() {
           </div>
         )}
 
-        {state.phase === "ready" && warmup && !warmupDone && !done && (
-          <div className="card-enter mt-4 rounded-2xl bg-surface p-6 shadow-sm">
-            <MatchGame pairs={warmup} onDone={() => setWarmupDone(true)} />
-            <button
-              type="button"
-              onClick={() => setWarmupDone(true)}
-              className="mt-4 text-sm text-foreground/70 hover:text-foreground"
-            >
-              Пропустить разогрев →
-            </button>
-          </div>
-        )}
-
-        {item && !done && (!warmup || warmupDone) && (
+        {item && !done && (
           <div
             key={`${viewIndex}:${attempt}`}
             className="card-enter mt-4 rounded-2xl bg-surface p-6 shadow-sm"
@@ -702,7 +730,7 @@ export default function DailyPage() {
           </div>
         )}
 
-        {item && !done && (!warmup || warmupDone) && (
+        {item && !done && (
           <div className="mt-3">
             <SessionArrows
               viewIndex={viewIndex}
