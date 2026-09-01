@@ -41,6 +41,7 @@ import {
   serializePractice,
 } from "@/lib/practiceSession";
 import { loadStrictMode, saveStrictMode } from "@/lib/strictMode";
+import { loadSettings, saveSettings } from "@/lib/clientSettings";
 import { SessionArrows, SessionBanners, StrictToggle } from "@/components/SessionNav";
 import { checkLtAnswer, checkRuAnswer } from "@/lib/typedReview";
 import { checkTyped } from "@/lib/answer";
@@ -75,11 +76,13 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
   const [strict, setStrict] = useState(false);
   const [strictBlocked, setStrictBlocked] = useState(false);
   const [correctCount, setCorrectCount] = useState(0);
+  const [successSound, setSuccessSound] = useState(true);
 
   useEffect(() => {
     // localStorage — только на клиенте
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setStrict(loadStrictMode());
+    setSuccessSound(loadSettings().successSound);
   }, []);
   const [marking, setMarking] = useState(false);
   const [markError, setMarkError] = useState(false);
@@ -645,7 +648,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
                 onForward={navForward}
               />
             </div>
-            <div className="mt-6 rounded-2xl bg-surface p-4 text-sm shadow-sm">
+            <div className="mt-6 space-y-3 rounded-2xl bg-surface p-4 text-sm shadow-sm">
               <StrictToggle
                 strict={strict}
                 onChange={(on) => {
@@ -653,6 +656,18 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
                   saveStrictMode(on);
                 }}
               />
+              <label className="flex cursor-pointer items-center justify-between gap-3">
+                <span className="text-foreground/70">Звук при верном ответе</span>
+                <input
+                  type="checkbox"
+                  checked={successSound}
+                  onChange={(e) => {
+                    setSuccessSound(e.target.checked);
+                    saveSettings({ ...loadSettings(), successSound: e.target.checked });
+                  }}
+                  className="h-4 w-4 accent-[var(--color-accent)]"
+                />
+              </label>
             </div>
           </div>
         )}

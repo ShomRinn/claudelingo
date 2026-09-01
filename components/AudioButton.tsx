@@ -14,10 +14,14 @@ type Props = {
 export default function AudioButton({ wordId, text, className = "" }: Props) {
   const [state, setState] = useState<"idle" | "loading" | "error">("idle");
   const urlRef = useRef<string | null>(null);
+  /** один Audio-элемент и синхронный замок: спам-клики не наслаивают звучание */
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const busyRef = useRef(false);
 
   async function play(e: React.MouseEvent) {
     e.stopPropagation();
-    if (state === "loading") return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setState("loading");
     try {
       if (!urlRef.current) {
@@ -28,17 +32,26 @@ export default function AudioButton({ wordId, text, className = "" }: Props) {
         const res = await fetch(`/api/tts?${qs}`);
         if (!res.ok) throw new Error("tts failed");
         urlRef.current = (await res.json()).url as string;
+        audioRef.current = null;
       }
-      const audio = new Audio(urlRef.current);
+      audioRef.current ??= new Audio(urlRef.current);
+      const audio = audioRef.current;
       audio.onerror = () => {
         urlRef.current = null;
+        audioRef.current = null;
         setState("error");
       };
+      // повторный клик перезапускает с начала, а не играет поверх
+      audio.pause();
+      audio.currentTime = 0;
       await audio.play();
       setState("idle");
     } catch {
       urlRef.current = null;
+      audioRef.current = null;
       setState("error");
+    } finally {
+      busyRef.current = false;
     }
   }
 

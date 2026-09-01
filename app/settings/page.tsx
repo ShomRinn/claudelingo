@@ -185,6 +185,11 @@ export default function SettingsPage() {
                   toggle(settings.autoPlay, (v) => patch({ autoPlay: v })),
                 )}
                 {row(
+                  "Звук при верном ответе",
+                  toggle(settings.successSound, (v) => patch({ successSound: v })),
+                  "короткое «дзынь» после правильного ответа",
+                )}
+                {row(
                   "Голос озвучки фраз",
                   chips(
                     settings.ttsVoice,

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import WhyButton from "./WhyButton";
 import { diffLetters, type TypedVerdict } from "@/lib/answer";
+import { playCorrectSound } from "@/lib/sound";
 
 const VERDICT_TEXT: Record<TypedVerdict, { text: string; classes: string }> = {
   correct: { text: "Точно!", classes: "text-success" },
@@ -45,14 +46,26 @@ export default function InputTask({
   const inputRef = useRef<HTMLInputElement>(null);
   /** двойной Enter/клик на вердикте не должен дважды дёргать onNext */
   const advancedRef = useRef(false);
+  /** один Audio-элемент: повторные клики не наслаивают звучание */
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  function playAudio() {
+    if (!audioUrl) return;
+    audioRef.current ??= new Audio(audioUrl);
+    const audio = audioRef.current;
+    // клик во время воспроизведения перезапускает с начала, а не дублирует
+    audio.pause();
+    audio.currentTime = 0;
+    audio.play().catch(() => {
+      // автоплей до первого клика заблокирован — есть кнопка повтора
+    });
+  }
 
   useEffect(() => {
     inputRef.current?.focus();
-    if (audioUrl) {
-      new Audio(audioUrl).play().catch(() => {
-        // автоплей до первого клика заблокирован — есть кнопка повтора
-      });
-    }
+    playAudio();
+    const audio = audioRef.current;
+    return () => audio?.pause();
     // задание монтируется один раз (key на родителе)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -69,7 +82,9 @@ export default function InputTask({
       return;
     }
     if (input.trim().length === 0) return;
-    setVerdict(check(input));
+    const v = check(input);
+    setVerdict(v);
+    if (v !== "wrong") playCorrectSound();
   }
 
   return (
@@ -79,7 +94,7 @@ export default function InputTask({
       {audioUrl && (
         <button
           type="button"
-          onClick={() => new Audio(audioUrl).play().catch(() => null)}
+          onClick={playAudio}
           className="mt-3 rounded-xl bg-foreground/5 px-4 py-2 text-sm font-medium hover:bg-foreground/10"
         >
           🔊 Ещё раз

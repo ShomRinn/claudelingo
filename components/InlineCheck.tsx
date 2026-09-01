@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { CheckItem, ChoiceCheck, MatchCheck } from "@/lib/lesson";
+import { playCorrectSound } from "@/lib/sound";
 
 /**
  * Мини-проверки внутри теории урока: вопросы с объяснением «почему так»
@@ -45,7 +46,10 @@ function ChoiceCheckView({ check }: { check: ChoiceCheck }) {
             key={i}
             type="button"
             disabled={done}
-            onClick={() => setPicked(i)}
+            onClick={() => {
+              setPicked(i);
+              if (i === check.correct) playCorrectSound();
+            }}
             className={optionClasses(i)}
           >
             {option}

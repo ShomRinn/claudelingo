@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { playCorrectSound } from "@/lib/sound";
 
 export type ChoiceExerciseData = {
   question: string;
@@ -68,7 +69,10 @@ export default function ChoiceExercise({ exercise, onNext, explain }: Props) {
         <button
           type="button"
           disabled={selected === null}
-          onClick={() => setChecked(true)}
+          onClick={() => {
+            setChecked(true);
+            if (selected === exercise.correct) playCorrectSound();
+          }}
           className="mt-6 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink disabled:opacity-40"
         >
           Проверить

@@ -13,6 +13,7 @@ import { checkLtAnswer, checkRuAnswer, verdictToRating } from "@/lib/typedReview
 import InputTask from "@/components/InputTask";
 import ChoiceExercise from "@/components/ChoiceExercise";
 import { buildTranslationChoice } from "@/lib/choiceOptions";
+import { playCorrectSound } from "@/lib/sound";
 import { loadModeHistory, pickReviewMode, saveModeHistory, type ReviewMode } from "@/lib/modeScheduler";
 import { blankWord, splitExample } from "@/lib/wordCloze";
 import {
@@ -292,7 +293,8 @@ export default function VocabPage() {
   const renderKind: RenderKind = (() => {
     if (show?.mode === "choice") return "choice";
     if (show?.mode === "typed") return "input-ru-lt";
-    if (show?.mode === "dictation") return "input-dictation";
+    // диктант без готовой озвучки не работает — вместо него перевод
+    if (show?.mode === "dictation") return word?.audio_url ? "input-dictation" : "input-lt-ru";
     if (mode === "flip") return "flip";
     if (mode === "typed") return "manual-typed";
     switch (show?.schedMode ?? "choice") {
@@ -463,11 +465,12 @@ export default function VocabPage() {
   function checkTypedAnswer() {
     if (state.phase !== "ready" || typedVerdict !== null) return;
     if (!word || typedInput.trim().length === 0) return;
-    setTypedVerdict(
+    const v =
       direction === "lt_ru"
         ? checkRuAnswer(typedInput, word.ru)
-        : checkLtAnswer(typedInput, word.lemma, { dictionary: state.dictionary }),
-    );
+        : checkLtAnswer(typedInput, word.lemma, { dictionary: state.dictionary });
+    setTypedVerdict(v);
+    if (v !== "wrong") playCorrectSound();
   }
 
   /** Ближайший к вводу вариант эталона — для подсветки отличий. */

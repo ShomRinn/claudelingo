@@ -27,6 +27,7 @@ import {
 import { loadStrictMode, saveStrictMode } from "@/lib/strictMode";
 import { SessionArrows, SessionBanners, StrictToggle } from "@/components/SessionNav";
 import { buildTranslationChoice } from "@/lib/choiceOptions";
+import { DAILY_KEY, parseSavedDaily, serializeDaily } from "@/lib/dailySession";
 
 type State =
   | { phase: "loading" }
@@ -66,8 +67,34 @@ export default function DailyPage() {
     });
   }
 
-  const load = useCallback(async (size: number) => {
+  const load = useCallback(async (size: number, fresh: boolean) => {
     setState({ phase: "loading" });
+    // незавершённая сессия этого дня продолжается с того же места
+    if (!fresh) {
+      try {
+        const saved = parseSavedDaily(localStorage.getItem(DAILY_KEY), Date.now());
+        if (saved) {
+          setState({
+            phase: "ready",
+            items: saved.items,
+            dictionary: saved.dictionary,
+            ruPool: saved.ruPool,
+          });
+          setWarmup(null);
+          setWarmupDone(true);
+          setIndex(saved.index);
+          setViewIndex(saved.index);
+          setAttempt(0);
+          setResults(saved.results);
+          setStrictBlocked(false);
+          setCorrectCount(saved.correctCount);
+          setRevealed(false);
+          return;
+        }
+      } catch {
+        // localStorage недоступен — просто собираем заново
+      }
+    }
     const res = await fetch("/api/daily").catch(() => null);
     if (!res?.ok) {
       setState({ phase: "error", message: "Не удалось собрать тренировку дня." });
@@ -80,12 +107,22 @@ export default function DailyPage() {
       sessionSize: size,
       modeHistory: loadModeHistory(),
     });
-    setState({
-      phase: "ready",
-      items,
-      dictionary: body.dictionary ?? [],
-      ruPool: (body.dueWords as DailyWord[]).map((w) => w.ru),
-    });
+    const dictionary = body.dictionary ?? [];
+    const ruPool = (body.dueWords as DailyWord[]).map((w) => w.ru);
+    setState({ phase: "ready", items, dictionary, ruPool });
+    if (items.length > 0) {
+      try {
+        localStorage.setItem(
+          DAILY_KEY,
+          serializeDaily(
+            { items, dictionary, ruPool, index: 0, correctCount: 0, results: [] },
+            Date.now(),
+          ),
+        );
+      } catch {
+        // некритично
+      }
+    }
     const pairs = pickMatchPairs(
       (body.dueWords as DailyWord[]).map((w) => ({ id: w.id, lemma: w.lemma, ru: w.ru })),
     );
@@ -104,7 +141,7 @@ export default function DailyPage() {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    void load(loadSettings().dailySize);
+    void load(loadSettings().dailySize, false);
   }, [load]);
 
   const items = state.phase === "ready" ? state.items : [];
@@ -119,30 +156,68 @@ export default function DailyPage() {
    * Общий шаг: запись результата первой попытки, строгий стоп на неверном,
    * навигация вперёд по истории или по передовой.
    */
+  /** Снапшот сессии в localStorage; завершённая сессия — подчистка. */
+  const persistDaily = useCallback(
+    (nextIndex: number, nextResults: ("c" | "w" | null)[], nextCorrect: number) => {
+      if (state.phase !== "ready") return;
+    try {
+      if (nextIndex >= state.items.length) {
+        localStorage.removeItem(DAILY_KEY);
+        return;
+      }
+      localStorage.setItem(
+        DAILY_KEY,
+        serializeDaily(
+          {
+            items: state.items,
+            dictionary: state.dictionary,
+            ruPool: state.ruPool,
+            index: nextIndex,
+            correctCount: nextCorrect,
+            results: nextResults,
+          },
+          Date.now(),
+        ),
+      );
+    } catch {
+      // некритично
+    }
+    },
+    [state],
+  );
+
   function advance(ok: boolean | null) {
     setStrictBlocked(false);
+    let nextResults = results;
+    let nextCorrect = correctCount;
     if (firstAttempt) {
-      if (ok === true) setCorrectCount((n) => n + 1);
-      const next = [...results];
-      next[viewIndex] = ok === false ? "w" : "c";
-      setResults(next);
+      if (ok === true) {
+        nextCorrect = correctCount + 1;
+        setCorrectCount(nextCorrect);
+      }
+      nextResults = [...results];
+      nextResults[viewIndex] = ok === false ? "w" : "c";
+      setResults(nextResults);
     }
     if (strict && ok === false) {
       setAttempt((n) => n + 1);
       setStrictBlocked(true);
       setRevealed(false);
       busyRef.current = false;
+      persistDaily(index, nextResults, nextCorrect);
       return;
     }
+    const nextIndex = viewIndex < index ? index : index + 1;
     if (viewIndex < index) {
       setViewIndex((i) => i + 1);
     } else {
-      setIndex((i) => i + 1);
+      setIndex(nextIndex);
       setViewIndex(viewIndex + 1);
     }
     setAttempt(0);
     setRevealed(false);
     busyRef.current = false;
+    persistDaily(nextIndex, nextResults, nextCorrect);
   }
 
   function navBack() {
@@ -212,7 +287,7 @@ export default function DailyPage() {
       case "word": {
         const { show } = current;
         const w = show.word;
-        const kind =
+        let kind =
           show.mode === "typed"
             ? "ru-lt"
             : show.mode === "dictation"
@@ -220,6 +295,8 @@ export default function DailyPage() {
               : show.mode === "choice"
                 ? "choice"
                 : (show.schedMode ?? "choice");
+        // диктант без готовой озвучки — глухая карточка; вместо него перевод
+        if (kind === "dictation" && !w.audioUrl) kind = "typed-lt-ru";
         if (kind === "choice") {
           // выбор перевода вместо самооценки; мало слов — откат к вводу
           const choice = buildTranslationChoice(w.ru, ruPool, show.id * 31 + attempt);
@@ -560,7 +637,7 @@ export default function DailyPage() {
             <p className="text-sm text-danger">{state.message}</p>
             <button
               type="button"
-              onClick={() => void load(settings.dailySize)}
+              onClick={() => void load(settings.dailySize, false)}
               className="mt-3 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-ink"
             >
               Попробовать ещё раз
@@ -594,7 +671,7 @@ export default function DailyPage() {
             </p>
             <button
               type="button"
-              onClick={() => void load(settings.dailySize)}
+              onClick={() => void load(settings.dailySize, true)}
               className="mt-6 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink"
             >
               Ещё одна сессия
@@ -646,6 +723,15 @@ export default function DailyPage() {
                 }}
               />
             </div>
+            <label className="mb-3 flex cursor-pointer items-center justify-between gap-3">
+              <span className="text-foreground/70">Звук при верном ответе</span>
+              <input
+                type="checkbox"
+                checked={settings.successSound}
+                onChange={(e) => updateSettings({ successSound: e.target.checked })}
+                className="h-4 w-4 accent-[var(--color-accent)]"
+              />
+            </label>
             <div className="flex items-center justify-between gap-3">
               <label htmlFor="retention" className="text-foreground/70">
                 Целевое удержание: {Math.round(settings.desiredRetention * 100)}%
@@ -672,7 +758,7 @@ export default function DailyPage() {
                     type="button"
                     onClick={() => {
                       updateSettings({ dailySize: n });
-                      void load(n);
+                      void load(n, true);
                     }}
                     className={`rounded-full px-3.5 py-2 text-xs font-medium ${
                       settings.dailySize === n
