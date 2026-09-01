@@ -24,6 +24,8 @@ import {
   saveSettings,
   type ClientSettings,
 } from "@/lib/clientSettings";
+import { loadStrictMode, saveStrictMode } from "@/lib/strictMode";
+import SessionNav from "@/components/SessionNav";
 
 type State =
   | { phase: "loading" }
@@ -40,7 +42,14 @@ const RATING_BUTTONS: { rating: SrsRating; label: string; classes: string }[] = 
 export default function DailyPage() {
   const [state, setState] = useState<State>({ phase: "loading" });
   const [settings, setSettings] = useState<ClientSettings>(DEFAULT_SETTINGS);
+  /** передовая: первый ещё не отвеченный индекс */
   const [index, setIndex] = useState(0);
+  /** просматриваемый индекс (≤ передовой): назад = повтор без записи */
+  const [viewIndex, setViewIndex] = useState(0);
+  const [attempt, setAttempt] = useState(0);
+  const [results, setResults] = useState<("c" | "w" | null)[]>([]);
+  const [strict, setStrict] = useState(false);
+  const [strictBlocked, setStrictBlocked] = useState(false);
   const [correctCount, setCorrectCount] = useState(0);
   const [revealed, setRevealed] = useState(false);
   // разогрев Match (шаг 54) перед основной сессией
@@ -52,6 +61,7 @@ export default function DailyPage() {
     // localStorage — только на клиенте
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSettings(loadSettings());
+    setStrict(loadStrictMode());
   }, []);
 
   function updateSettings(patch: Partial<ClientSettings>) {
@@ -83,6 +93,10 @@ export default function DailyPage() {
     setWarmup(pairs.length === 5 && items.length > 0 ? pairs : null);
     setWarmupDone(false);
     setIndex(0);
+    setViewIndex(0);
+    setAttempt(0);
+    setResults([]);
+    setStrictBlocked(false);
     setCorrectCount(0);
     setRevealed(false);
   }, []);
@@ -95,22 +109,63 @@ export default function DailyPage() {
   }, [load]);
 
   const items = state.phase === "ready" ? state.items : [];
-  const item = index < items.length ? items[index] : null;
+  const item = viewIndex < items.length ? items[viewIndex] : null;
   const done = state.phase === "ready" && items.length > 0 && index >= items.length;
   const dictionary = state.phase === "ready" ? state.dictionary : [];
+  /** повтор — просматриваем уже отвеченное или переигрываем после строгого стопа */
+  const firstAttempt = viewIndex >= results.length || results[viewIndex] == null;
 
+  /**
+   * Общий шаг: запись результата первой попытки, строгий стоп на неверном,
+   * навигация вперёд по истории или по передовой.
+   */
   function advance(ok: boolean | null) {
-    if (ok === true) setCorrectCount((n) => n + 1);
-    setIndex((i) => i + 1);
+    setStrictBlocked(false);
+    if (firstAttempt) {
+      if (ok === true) setCorrectCount((n) => n + 1);
+      const next = [...results];
+      next[viewIndex] = ok === false ? "w" : "c";
+      setResults(next);
+    }
+    if (strict && ok === false) {
+      setAttempt((n) => n + 1);
+      setStrictBlocked(true);
+      setRevealed(false);
+      busyRef.current = false;
+      return;
+    }
+    if (viewIndex < index) {
+      setViewIndex((i) => i + 1);
+    } else {
+      setIndex((i) => i + 1);
+      setViewIndex(viewIndex + 1);
+    }
+    setAttempt(0);
     setRevealed(false);
     busyRef.current = false;
   }
 
-  /** Финальный показ слова → FSRS с настроенным retention. */
+  function navBack() {
+    if (viewIndex === 0) return;
+    setViewIndex((i) => i - 1);
+    setAttempt(0);
+    setRevealed(false);
+    setStrictBlocked(false);
+  }
+
+  function navForward() {
+    if (viewIndex >= index) return;
+    setViewIndex((i) => i + 1);
+    setAttempt(0);
+    setRevealed(false);
+    setStrictBlocked(false);
+  }
+
+  /** Финальный показ слова → FSRS (только первая попытка, повторы — без записи). */
   async function submitWordRating(word: DailyWord, final: boolean, rating: SrsRating) {
     if (busyRef.current) return;
     busyRef.current = true;
-    if (final) {
+    if (final && firstAttempt) {
       await fetch("/api/review", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -122,7 +177,7 @@ export default function DailyPage() {
         }),
       }).catch(() => null);
     }
-    if (item?.kind === "word" && !item.show.mode && item.show.schedMode) {
+    if (firstAttempt && item?.kind === "word" && !item.show.mode && item.show.schedMode) {
       const history = loadModeHistory();
       history[word.id] = item.show.schedMode;
       saveModeHistory(history);
@@ -133,7 +188,7 @@ export default function DailyPage() {
   async function resolveMistake(mistake: MistakeLike, ok: boolean) {
     if (busyRef.current) return;
     busyRef.current = true;
-    if (ok) {
+    if (ok && firstAttempt) {
       await fetch("/api/mistake/clear", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -144,6 +199,7 @@ export default function DailyPage() {
   }
 
   function grammarWrong(payload: Record<string, unknown>, wordId: number | null) {
+    if (!firstAttempt) return; // повтор задания не плодит записи об ошибках
     void fetch("/api/mistake", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -426,18 +482,35 @@ export default function DailyPage() {
           </Link>
           {state.phase === "ready" && items.length > 0 && !done && (
             <span className="text-sm text-foreground/70">
-              {index + 1} / {items.length}
+              {viewIndex + 1} / {items.length}
             </span>
           )}
         </div>
 
         {state.phase === "ready" && items.length > 0 && !done && (
-          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-foreground/10">
-            <div
-              className="h-full rounded-full bg-accent transition-all"
-              style={{ width: `${(index / items.length) * 100}%` }}
-            />
-          </div>
+          <>
+            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-foreground/10">
+              <div
+                className="h-full rounded-full bg-accent transition-all"
+                style={{ width: `${(index / items.length) * 100}%` }}
+              />
+            </div>
+            {(!warmup || warmupDone) && (
+              <SessionNav
+                viewIndex={viewIndex}
+                frontier={index}
+                strict={strict}
+                onStrictChange={(on) => {
+                  setStrict(on);
+                  saveStrictMode(on);
+                }}
+                onBack={navBack}
+                onForward={navForward}
+                result={viewIndex < index ? (results[viewIndex] ?? null) : null}
+                strictBlocked={strictBlocked}
+              />
+            )}
+          </>
         )}
 
         {state.phase === "loading" && (
@@ -506,8 +579,11 @@ export default function DailyPage() {
           </div>
         )}
 
-        {item && (!warmup || warmupDone) && (
-          <div key={index} className="card-enter mt-4 rounded-2xl bg-surface p-6 shadow-sm">
+        {item && !done && (!warmup || warmupDone) && (
+          <div
+            key={`${viewIndex}:${attempt}`}
+            className="card-enter mt-4 rounded-2xl bg-surface p-6 shadow-sm"
+          >
             {renderItem(item)}
           </div>
         )}

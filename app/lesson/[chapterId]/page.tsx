@@ -40,6 +40,8 @@ import {
   practiceKey,
   serializePractice,
 } from "@/lib/practiceSession";
+import { loadStrictMode, saveStrictMode } from "@/lib/strictMode";
+import SessionNav from "@/components/SessionNav";
 import { checkLtAnswer, checkRuAnswer } from "@/lib/typedReview";
 import { checkTyped } from "@/lib/answer";
 import { checkEnding } from "@/lib/morph/ending";
@@ -64,8 +66,21 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
   const [wordIds, setWordIds] = useState<Record<string, number>>({});
   const router = useRouter();
   const [mode, setMode] = useState<"lesson" | "exercises" | "finished">("lesson");
+  /** передовая: первый ещё не отвеченный индекс */
   const [exerciseIndex, setExerciseIndex] = useState(0);
+  /** просматриваемый индекс (≤ передовой): назад = повтор без записи */
+  const [viewIndex, setViewIndex] = useState(0);
+  const [attempt, setAttempt] = useState(0);
+  const [results, setResults] = useState<("c" | "w" | null)[]>([]);
+  const [strict, setStrict] = useState(false);
+  const [strictBlocked, setStrictBlocked] = useState(false);
   const [correctCount, setCorrectCount] = useState(0);
+
+  useEffect(() => {
+    // localStorage — только на клиенте
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setStrict(loadStrictMode());
+  }, []);
   const [marking, setMarking] = useState(false);
   const [markError, setMarkError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -130,7 +145,9 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
       if (saved) {
         setPractice({ items: saved.items, dictionary: saved.dictionary });
         setExerciseIndex(saved.index);
+        setViewIndex(saved.index);
         setCorrectCount(saved.correct);
+        setResults(saved.results ?? []);
       }
     } catch {
       // битые данные — начнём практику заново
@@ -162,11 +179,16 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
 
   /** Сохранить позицию в localStorage — случайное закрытие вкладки не теряет прогресс. */
   const persistPractice = useCallback(
-    (p: { items: PracticeItem[]; dictionary: string[] }, index: number, correct: number) => {
+    (
+      p: { items: PracticeItem[]; dictionary: string[] },
+      index: number,
+      correct: number,
+      savedResults?: ("c" | "w" | null)[],
+    ) => {
       try {
         localStorage.setItem(
           practiceKey(chapterId),
-          serializePractice({ ...p, index, correct }, Date.now()),
+          serializePractice({ ...p, index, correct, results: savedResults }, Date.now()),
         );
       } catch {
         // localStorage недоступен — сессия просто не переживёт закрытие
@@ -196,9 +218,13 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
     const fresh = { items: body.items ?? [], dictionary: body.dictionary ?? [] };
     setPractice(fresh);
     setExerciseIndex(0);
+    setViewIndex(0);
+    setAttempt(0);
+    setResults([]);
+    setStrictBlocked(false);
     setCorrectCount(0);
     setMode("exercises");
-    persistPractice(fresh, 0, 0);
+    persistPractice(fresh, 0, 0, []);
   }
 
   /** Продолжить восстановленную сессию с того же места. */
@@ -272,19 +298,57 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
   }
 
   function finishExercise(wasCorrect: boolean) {
-    const nextCorrect = correctCount + (wasCorrect ? 1 : 0);
-    if (wasCorrect) {
-      setCorrectCount((n) => n + 1);
-    } else {
-      logMistake(items[exerciseIndex]);
+    setStrictBlocked(false);
+    const firstAttempt = viewIndex >= results.length || results[viewIndex] == null;
+    let nextCorrect = correctCount;
+    let nextResults = results;
+    if (firstAttempt) {
+      // счёт, ошибки и сохранение — только по первой попытке
+      nextCorrect = correctCount + (wasCorrect ? 1 : 0);
+      if (wasCorrect) setCorrectCount(nextCorrect);
+      else logMistake(items[viewIndex]);
+      nextResults = [...results];
+      nextResults[viewIndex] = wasCorrect ? "c" : "w";
+      setResults(nextResults);
+    }
+    if (strict && !wasCorrect) {
+      // строгий режим: остаёмся на задании, карточка перезапускается
+      setAttempt((n) => n + 1);
+      setStrictBlocked(true);
+      if (firstAttempt && practice) {
+        persistPractice(practice, exerciseIndex, nextCorrect, nextResults);
+      }
+      return;
+    }
+    if (viewIndex < exerciseIndex) {
+      // это был повтор старого задания — просто шаг вперёд по истории
+      setViewIndex((i) => i + 1);
+      setAttempt(0);
+      return;
     }
     if (exerciseIndex + 1 >= items.length) {
       setMode("finished");
       clearPractice(); // сессия закончена — восстанавливать нечего
     } else {
       setExerciseIndex((i) => i + 1);
-      if (practice) persistPractice(practice, exerciseIndex + 1, nextCorrect);
+      setViewIndex(exerciseIndex + 1);
+      setAttempt(0);
+      if (practice) persistPractice(practice, exerciseIndex + 1, nextCorrect, nextResults);
     }
+  }
+
+  function navBack() {
+    if (viewIndex === 0) return;
+    setViewIndex((i) => i - 1);
+    setAttempt(0);
+    setStrictBlocked(false);
+  }
+
+  function navForward() {
+    if (viewIndex >= exerciseIndex) return;
+    setViewIndex((i) => i + 1);
+    setAttempt(0);
+    setStrictBlocked(false);
   }
 
   /** Задание с вводом: вердикт кроме wrong считается зачтённым. */
@@ -538,6 +602,9 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
                 setMode("lesson");
                 setPractice(null);
                 setExerciseIndex(0);
+                setViewIndex(0);
+                setAttempt(0);
+                setResults([]);
                 setCorrectCount(0);
               }}
               className="mt-4 text-sm text-foreground/70"
@@ -557,11 +624,27 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
                 />
               </div>
               <span className="text-sm text-foreground/70">
-                {exerciseIndex + 1} / {items.length}
+                {viewIndex + 1} / {items.length}
               </span>
             </div>
-            <div key={exerciseIndex} className="card-enter mt-6 rounded-2xl bg-surface p-6 shadow-sm">
-              {renderItem(items[exerciseIndex])}
+            <SessionNav
+              viewIndex={viewIndex}
+              frontier={exerciseIndex}
+              strict={strict}
+              onStrictChange={(on) => {
+                setStrict(on);
+                saveStrictMode(on);
+              }}
+              onBack={navBack}
+              onForward={navForward}
+              result={viewIndex < exerciseIndex ? (results[viewIndex] ?? null) : null}
+              strictBlocked={strictBlocked}
+            />
+            <div
+              key={`${viewIndex}:${attempt}`}
+              className="card-enter mt-4 rounded-2xl bg-surface p-6 shadow-sm"
+            >
+              {renderItem(items[viewIndex])}
             </div>
           </div>
         )}

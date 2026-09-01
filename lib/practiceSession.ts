@@ -11,8 +11,11 @@ export const PRACTICE_TTL_MS = 12 * 60 * 60 * 1000;
 export type SavedPractice = {
   items: PracticeItem[];
   dictionary: string[];
+  /** передовая: индекс первого ещё не отвеченного задания */
   index: number;
   correct: number;
+  /** результат первой попытки по каждому заданию (для навигации назад) */
+  results?: ("c" | "w" | null)[];
   savedAt: number;
 };
 
@@ -46,6 +49,7 @@ export function parseSavedPractice(raw: string | null, now: number): SavedPracti
     ) {
       return null;
     }
+    if (p.results !== undefined && !Array.isArray(p.results)) return null;
     return p as SavedPractice;
   } catch {
     return null;
