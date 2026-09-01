@@ -19,21 +19,9 @@ export type ClientSettings = {
   ttsVoice: "george" | "sarah";
   /** тема оформления (шаг 61) */
   theme: "system" | "light" | "dark";
-  /** короткий приятный сигнал после верного ответа */
+  /** звук жителя из Minecraft после верного ответа */
   successSound: boolean;
-  /** стиль сигнала: сэмпл из public/sounds (см. lib/sound.ts) */
-  successSoundStyle: SuccessSoundStyle;
 };
-
-export const SUCCESS_SOUND_STYLES = [
-  "xp",
-  "pep",
-  "glass",
-  "done",
-  "drop",
-  "pluck",
-] as const;
-export type SuccessSoundStyle = (typeof SUCCESS_SOUND_STYLES)[number];
 
 const KEY = "claudelingo-settings-v1";
 
@@ -47,7 +35,6 @@ export const DEFAULT_SETTINGS: ClientSettings = {
   ttsVoice: "george",
   theme: "system",
   successSound: true,
-  successSoundStyle: "xp",
 };
 
 /** Санитизация значения из БД/localStorage: чужие ключи и типы — вон. */
@@ -76,9 +63,6 @@ export function mergeSettings(raw: unknown): ClientSettings {
   if (r.ttsVoice === "george" || r.ttsVoice === "sarah") out.ttsVoice = r.ttsVoice;
   if (r.theme === "system" || r.theme === "light" || r.theme === "dark") out.theme = r.theme;
   if (typeof r.successSound === "boolean") out.successSound = r.successSound;
-  if (SUCCESS_SOUND_STYLES.includes(r.successSoundStyle as SuccessSoundStyle)) {
-    out.successSoundStyle = r.successSoundStyle as SuccessSoundStyle;
-  }
   return out;
 }
 

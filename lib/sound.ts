@@ -1,23 +1,23 @@
-import { loadSettings, type SuccessSoundStyle } from "./clientSettings";
+import { loadSettings } from "./clientSettings";
 
 /**
- * Звук верного ответа: короткие сэмплы из CC0-паков Kenney
- * (public/sounds, детали в README там же). Проигрываются через WebAudio
- * с кэшем декодированных буферов — без задержек и наслоений.
- * Стиль выбирается в настройках, выключается галочкой successSound.
+ * Звук верного ответа: житель из Minecraft. На каждый зачтённый ответ
+ * случайно выбирается один из вариантов «accept» (yes) и «idle» (hmm).
+ * Файлы в public/sounds, проигрываются через WebAudio с кэшем
+ * декодированных буферов; выключается настройкой successSound.
  */
 
-export const SOUND_STYLES: { id: SuccessSoundStyle; label: string; file: string }[] = [
-  { id: "xp", label: "опыт", file: "xp.mp3" },
-  { id: "pep", label: "блип", file: "pep.mp3" },
-  { id: "glass", label: "стекло", file: "glass.mp3" },
-  { id: "done", label: "готово", file: "done.mp3" },
-  { id: "drop", label: "капля", file: "drop.mp3" },
-  { id: "pluck", label: "струна", file: "pluck.mp3" },
+const VILLAGER_SOUNDS = [
+  "villager-yes1.mp3",
+  "villager-yes2.mp3",
+  "villager-yes3.mp3",
+  "villager-idle1.mp3",
+  "villager-idle2.mp3",
+  "villager-idle3.mp3",
 ];
 
 let ctx: AudioContext | null = null;
-const buffers = new Map<SuccessSoundStyle, Promise<AudioBuffer>>();
+const buffers = new Map<string, Promise<AudioBuffer>>();
 
 function ensureCtx(): AudioContext {
   ctx ??= new AudioContext();
@@ -25,41 +25,41 @@ function ensureCtx(): AudioContext {
   return ctx;
 }
 
-function loadBuffer(style: SuccessSoundStyle): Promise<AudioBuffer> {
-  const cached = buffers.get(style);
+function loadBuffer(file: string): Promise<AudioBuffer> {
+  const cached = buffers.get(file);
   if (cached) return cached;
-  const file = SOUND_STYLES.find((s) => s.id === style)?.file ?? "xp.mp3";
   const promise = fetch(`/sounds/${file}`)
     .then((res) => {
       if (!res.ok) throw new Error(`sound ${file}: ${res.status}`);
       return res.arrayBuffer();
     })
     .then((data) => ensureCtx().decodeAudioData(data));
-  promise.catch(() => buffers.delete(style)); // неудача не залипает в кэше
-  buffers.set(style, promise);
+  promise.catch(() => buffers.delete(file)); // неудача не залипает в кэше
+  buffers.set(file, promise);
   return promise;
 }
 
-/** Прогрев: декодируем выбранный сэмпл заранее, чтобы играть без лага. */
+/** Прогрев: декодируем все варианты заранее, чтобы играть без лага. */
 export function preloadSuccessSound() {
   try {
-    const settings = loadSettings();
-    if (settings.successSound) void loadBuffer(settings.successSoundStyle).catch(() => {});
+    if (!loadSettings().successSound) return;
+    for (const file of VILLAGER_SOUNDS) void loadBuffer(file).catch(() => {});
   } catch {
     // WebAudio недоступен
   }
 }
 
-/** Проиграть конкретный стиль (и для предпрослушки в настройках). */
-export function playSample(style: SuccessSoundStyle) {
+/** Случайный житель — для предпрослушки в настройках тоже. */
+export function playSample() {
   try {
     const c = ensureCtx();
-    void loadBuffer(style)
+    const file = VILLAGER_SOUNDS[Math.floor(Math.random() * VILLAGER_SOUNDS.length)];
+    void loadBuffer(file)
       .then((buffer) => {
         const src = c.createBufferSource();
         src.buffer = buffer;
         const gain = c.createGain();
-        gain.gain.value = 0.5;
+        gain.gain.value = 0.6;
         src.connect(gain).connect(c.destination);
         src.start();
       })
@@ -71,7 +71,6 @@ export function playSample(style: SuccessSoundStyle) {
 
 /** Звук верного ответа согласно настройкам. */
 export function playCorrectSound() {
-  const settings = loadSettings();
-  if (!settings.successSound) return;
-  playSample(settings.successSoundStyle);
+  if (!loadSettings().successSound) return;
+  playSample();
 }
