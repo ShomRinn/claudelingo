@@ -21,13 +21,22 @@ import {
   type MarathonTask,
   type MarathonWord,
 } from "@/lib/marathon";
+import type { LessonPoolExercise } from "@/lib/lessonPool";
+import AssembleExercise from "@/components/AssembleExercise";
 
 const BEST_KEY = "marathon-best-v1";
 
 type State =
   | { phase: "loading" }
   | { phase: "error"; message: string }
-  | { phase: "ready"; words: MarathonWord[]; ruPool: string[]; dictionary: string[]; coveredKeys: string[] };
+  | {
+      phase: "ready";
+      words: MarathonWord[];
+      ruPool: string[];
+      dictionary: string[];
+      coveredKeys: string[];
+      lessonExercises: LessonPoolExercise[];
+    };
 
 /**
  * Марафон: бесконечные задания по пройденным темам всеми доступными
@@ -85,8 +94,16 @@ export default function MarathonPage() {
     const dictionary = words.flatMap((w) => w.lemma.split("/").map((p) => p.trim()));
     const ruPool = words.map((w) => w.ru);
     const coveredKeys: string[] = body.coveredKeys ?? [];
-    setState({ phase: "ready", words, ruPool, dictionary, coveredKeys });
-    const first = nextMarathonTask({ words, ruPool, coveredKeys, speech: recordingSupported(), step: 0 });
+    const lessonExercises: LessonPoolExercise[] = body.lessonExercises ?? [];
+    setState({ phase: "ready", words, ruPool, dictionary, coveredKeys, lessonExercises });
+    const first = nextMarathonTask({
+      words,
+      ruPool,
+      coveredKeys,
+      lessonExercises,
+      speech: recordingSupported(),
+      step: 0,
+    });
     setTask(first);
     setStep(1);
   }, []);
@@ -129,6 +146,7 @@ export default function MarathonPage() {
         words: state.words,
         ruPool: state.ruPool,
         coveredKeys: state.coveredKeys,
+        lessonExercises: state.lessonExercises,
         speech: recordingSupported(),
         lastWordId: wordId,
         step,
@@ -313,6 +331,20 @@ export default function MarathonPage() {
             }}
             onNext={(v) => next(v !== "wrong")}
           />
+        );
+      case "lesson-choice":
+        return (
+          <div>
+            <p className="mb-3 text-center text-sm text-foreground/70">Из пройденного урока</p>
+            <ChoiceExercise exercise={current.exercise} onNext={next} />
+          </div>
+        );
+      case "lesson-assemble":
+        return (
+          <div>
+            <p className="mb-3 text-center text-sm text-foreground/70">Из пройденного урока</p>
+            <AssembleExercise exercise={current.exercise} onNext={next} />
+          </div>
         );
       case "match":
         return (

@@ -10,6 +10,7 @@ import { pickEndingExercises, type EndingExercise } from "./morph/ending";
 import { pickTransformTasks, type TransformTask } from "./morph/transform";
 import { pickClozeTasks, type ClozeTask } from "./morph/cloze";
 import { isFormKeyCovered } from "./morph/covered";
+import type { LessonPoolExercise } from "./lessonPool";
 import type { MistakeLike } from "./mistakeRouting";
 
 /**
@@ -35,12 +36,16 @@ export type DailyItem =
   | { kind: "cloze"; task: ClozeTask }
   | { kind: "match"; pairs: MatchPair[] }
   | { kind: "assemble-word"; word: DailyWord }
-  | { kind: "speak"; word: DailyWord };
+  | { kind: "speak"; word: DailyWord }
+  | { kind: "lesson-choice"; exercise: Extract<LessonPoolExercise, { type: "choice" }> }
+  | { kind: "lesson-assemble"; exercise: Extract<LessonPoolExercise, { type: "assemble" }> };
 
 export const DAILY_MISTAKES_CAP = 5;
 export const DAILY_GRAMMAR_CAP = 6;
 export const DAILY_ASSEMBLE_CAP = 2;
 export const DAILY_SPEAK_CAP = 2;
+/** упражнения из уроков пройденных глав — конструкции, а не только слова */
+export const DAILY_LESSON_CAP = 4;
 
 function shuffle<T>(list: T[], rng: () => number): T[] {
   const copy = [...list];
@@ -88,6 +93,8 @@ export function buildDailySession(args: {
   speech?: boolean;
   /** пройденные грамматические ключи: дриллы вне пройденного не выдаются */
   coveredKeys?: string[];
+  /** упражнения уроков пройденных глав (конструкции и фразы) */
+  lessonExercises?: LessonPoolExercise[];
   rng?: () => number;
 }): DailyItem[] {
   const rng = args.rng ?? Math.random;
@@ -143,7 +150,22 @@ export function buildDailySession(args: {
     rng,
   ).slice(0, DAILY_GRAMMAR_CAP);
 
-  const extraItems = [...mistakeItems, ...grammarItems, ...matchItems, ...assembleItems, ...speakItems];
+  const lessonItems: DailyItem[] = shuffle(args.lessonExercises ?? [], rng)
+    .slice(0, DAILY_LESSON_CAP)
+    .map((exercise) =>
+      exercise.type === "choice"
+        ? { kind: "lesson-choice", exercise }
+        : { kind: "lesson-assemble", exercise },
+    );
+
+  const extraItems = [
+    ...mistakeItems,
+    ...grammarItems,
+    ...matchItems,
+    ...assembleItems,
+    ...speakItems,
+    ...lessonItems,
+  ];
   const wordBudget = Math.max(0, args.sessionSize - extraItems.length);
   const fresh = args.dueWords.filter((w) => w.state === "new");
   const reviews = shuffle(

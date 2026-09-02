@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import ChoiceExercise from "@/components/ChoiceExercise";
+import AssembleExercise from "@/components/AssembleExercise";
 import Confetti from "@/components/Confetti";
 import InputTask from "@/components/InputTask";
 import Mascot from "@/components/Mascot";
@@ -112,6 +113,7 @@ export default function DailyPage() {
       modeHistory: loadModeHistory(),
       speech: recordingSupported(),
       coveredKeys: body.coveredKeys ?? [],
+      lessonExercises: body.lessonExercises ?? [],
     });
     const dictionary = body.dictionary ?? [];
     const ruPool = (body.dueWords as DailyWord[]).map((w) => w.ru);
@@ -287,6 +289,16 @@ export default function DailyPage() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ wordId, kind: "morph", source: "daily", payload }),
+    }).catch(() => null);
+  }
+
+  /** Промах в урочном упражнении — в очередь ошибок (переспросится). */
+  function lessonWrong(payload: Record<string, unknown>) {
+    if (!firstAttempt) return;
+    void fetch("/api/mistake", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind: "other", source: "daily-lesson", payload }),
     }).catch(() => null);
   }
 
@@ -624,6 +636,47 @@ export default function DailyPage() {
               advance(v !== "wrong", v === "correct");
             }}
           />
+        );
+      case "lesson-choice":
+        return (
+          <div>
+            <p className="mb-3 text-center text-sm text-foreground/70">Из пройденного урока</p>
+            <ChoiceExercise
+              exercise={current.exercise}
+              onNext={(ok) => {
+                if (!ok) {
+                  lessonWrong({
+                    question: current.exercise.question,
+                    options: current.exercise.options,
+                    correct: current.exercise.correct,
+                  });
+                }
+                advance(ok);
+              }}
+              explain={
+                <WhyButton
+                  lemma={current.exercise.options[current.exercise.correct]}
+                  form={current.exercise.options[current.exercise.correct]}
+                  hint={current.exercise.question}
+                />
+              }
+            />
+          </div>
+        );
+      case "lesson-assemble":
+        return (
+          <div>
+            <p className="mb-3 text-center text-sm text-foreground/70">Из пройденного урока</p>
+            <AssembleExercise
+              exercise={current.exercise}
+              onNext={(ok) => {
+                if (!ok) {
+                  lessonWrong({ question: current.exercise.ru, correct: current.exercise.lt });
+                }
+                advance(ok);
+              }}
+            />
+          </div>
         );
       case "match":
         return (

@@ -1,10 +1,10 @@
 import { loadSettings } from "./clientSettings";
 
 /**
- * Звук верного ответа: житель из Minecraft. На каждый зачтённый ответ
- * случайно выбирается один из вариантов «accept» (yes) и «idle» (hmm).
- * Файлы в public/sounds, проигрываются через WebAudio с кэшем
- * декодированных буферов; выключается настройкой successSound.
+ * Звук верного ответа: житель из Minecraft, случайный вариант из
+ * «accept» (yes) и «idle». Играем через HTMLAudioElement, а не WebAudio:
+ * iOS глушит WebAudio при включённом беззвучном переключателе, а
+ * media-воспроизведение (как у озвучки слов) работает всегда.
  */
 
 const VILLAGER_SOUNDS = [
@@ -16,56 +16,43 @@ const VILLAGER_SOUNDS = [
   "villager-idle3.mp3",
 ];
 
-let ctx: AudioContext | null = null;
-const buffers = new Map<string, Promise<AudioBuffer>>();
+const players = new Map<string, HTMLAudioElement>();
 
-function ensureCtx(): AudioContext {
-  ctx ??= new AudioContext();
-  if (ctx.state === "suspended") void ctx.resume();
-  return ctx;
+function playerFor(file: string): HTMLAudioElement {
+  let audio = players.get(file);
+  if (!audio) {
+    audio = new Audio(`/sounds/${file}`);
+    audio.preload = "auto";
+    audio.volume = 0.6;
+    players.set(file, audio);
+  }
+  return audio;
 }
 
-function loadBuffer(file: string): Promise<AudioBuffer> {
-  const cached = buffers.get(file);
-  if (cached) return cached;
-  const promise = fetch(`/sounds/${file}`)
-    .then((res) => {
-      if (!res.ok) throw new Error(`sound ${file}: ${res.status}`);
-      return res.arrayBuffer();
-    })
-    .then((data) => ensureCtx().decodeAudioData(data));
-  promise.catch(() => buffers.delete(file)); // неудача не залипает в кэше
-  buffers.set(file, promise);
-  return promise;
-}
-
-/** Прогрев: декодируем все варианты заранее, чтобы играть без лага. */
+/** Прогрев: буферизуем все варианты заранее, чтобы играть без лага. */
 export function preloadSuccessSound() {
   try {
-    if (!loadSettings().successSound) return;
-    for (const file of VILLAGER_SOUNDS) void loadBuffer(file).catch(() => {});
+    if (typeof Audio === "undefined" || !loadSettings().successSound) return;
+    for (const file of VILLAGER_SOUNDS) playerFor(file).load();
   } catch {
-    // WebAudio недоступен
+    // аудио недоступно — просто без звука
   }
 }
 
-/** Случайный житель — для предпрослушки в настройках тоже. */
+/** Случайный житель — и для предпрослушки в настройках. */
 export function playSample() {
   try {
-    const c = ensureCtx();
+    if (typeof Audio === "undefined") return;
     const file = VILLAGER_SOUNDS[Math.floor(Math.random() * VILLAGER_SOUNDS.length)];
-    void loadBuffer(file)
-      .then((buffer) => {
-        const src = c.createBufferSource();
-        src.buffer = buffer;
-        const gain = c.createGain();
-        gain.gain.value = 0.6;
-        src.connect(gain).connect(c.destination);
-        src.start();
-      })
-      .catch(() => {});
+    const audio = playerFor(file);
+    // повторный зачёт перезапускает с начала, а не наслаивает
+    audio.pause();
+    audio.currentTime = 0;
+    void audio.play().catch(() => {
+      // автоплей-политика до первого жеста — молчим
+    });
   } catch {
-    // WebAudio недоступен — просто без звука
+    // аудио недоступно — просто без звука
   }
 }
 

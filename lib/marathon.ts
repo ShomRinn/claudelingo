@@ -6,6 +6,7 @@ import { pickTransformTasks, type TransformTask } from "./morph/transform";
 import { pickClozeTasks, type ClozeTask } from "./morph/cloze";
 import { blankWord, splitExample } from "./wordCloze";
 import { isFormKeyCovered } from "./morph/covered";
+import type { LessonPoolExercise } from "./lessonPool";
 
 /**
  * Марафон: бесконечная линия заданий по пройденным темам. Каждый шаг —
@@ -31,6 +32,8 @@ export type MarathonTask =
   | { type: "ending"; exercise: EndingExercise }
   | { type: "transform"; task: TransformTask }
   | { type: "grammar-cloze"; task: ClozeTask }
+  | { type: "lesson-choice"; exercise: Extract<LessonPoolExercise, { type: "choice" }> }
+  | { type: "lesson-assemble"; exercise: Extract<LessonPoolExercise, { type: "assemble" }> }
   | { type: "match"; pairs: MatchPair[] };
 
 /** «Собери пары» — каждые MATCH_EVERY шагов. */
@@ -55,6 +58,8 @@ export function nextMarathonTask(args: {
   step: number;
   /** пройденные грамматические ключи: дриллы вне пройденного не выдаются */
   coveredKeys?: string[];
+  /** упражнения уроков пройденных глав (конструкции и фразы) */
+  lessonExercises?: LessonPoolExercise[];
   rng?: () => number;
 }): MarathonTask | null {
   const rng = args.rng ?? Math.random;
@@ -118,6 +123,17 @@ export function nextMarathonTask(args: {
     const t = pickClozeTasks(words, 1, rng)[0];
     return t && keyOk(t.targetKey) ? { type: "grammar-cloze", task: t } : null;
   }, 1);
+
+  // конструкции и фразы из уроков — заметная доля марафона
+  const lessonPool = args.lessonExercises ?? [];
+  if (lessonPool.length > 0) {
+    push(() => {
+      const exercise = lessonPool[Math.floor(rng() * lessonPool.length)];
+      return exercise.type === "choice"
+        ? { type: "lesson-choice", exercise }
+        : { type: "lesson-assemble", exercise };
+    }, 2);
+  }
 
   for (const gen of shuffle(gens, rng)) {
     const task = gen();
