@@ -64,6 +64,10 @@ type State =
       dictionary: string[];
       /** все due-слова без фильтра — для пересборки при смене темы */
       due: VocabWord[];
+      /** весь словарь ученика — список под очередью, чтобы слова были видны всегда */
+      all: (VocabWord & { due_at: string })[];
+      /** момент загрузки — стабильное «сейчас» для подписей списка */
+      loadedAt: number;
       topics: string[];
       topic: string;
     };
@@ -330,9 +334,8 @@ export default function VocabPage() {
     }
     const body = await res.json();
     const now = Date.now();
-    const due = (body.words as (VocabWord & { due_at: string })[]).filter(
-      (w) => new Date(w.due_at).getTime() <= now,
-    );
+    const all = body.words as (VocabWord & { due_at: string })[];
+    const due = all.filter((w) => new Date(w.due_at).getTime() <= now);
     let topic = "all";
     try {
       const saved = localStorage.getItem(TOPIC_STORAGE_KEY);
@@ -347,6 +350,8 @@ export default function VocabPage() {
       session: restoreSession(filterByTopic(due, topic)),
       stats: body.stats,
       due,
+      all,
+      loadedAt: now,
       topics,
       topic,
       // пары «lietuvis / lietuvė» разворачиваются в отдельные словарные
@@ -928,6 +933,54 @@ export default function VocabPage() {
               </div>
             )}
           </div>
+        )}
+
+        {/* весь словарь — всегда виден: пустая очередь не значит, что слова пропали */}
+        {state.phase === "ready" && state.all.length > 0 && (
+          <section className="mt-8 rounded-2xl bg-surface p-5 shadow-sm">
+            <h2 className="font-heading text-lg font-semibold">
+              Твои слова · {state.all.length}
+            </h2>
+            <p className="mt-1 text-xs text-foreground/60">
+              Сюда попадают слова пройденных глав и импортированных колод.
+            </p>
+            <ul className="mt-3 divide-y divide-foreground/10">
+              {[...state.all]
+                .sort((a, b) => a.lemma.localeCompare(b.lemma, "lt"))
+                .map((w) => {
+                  const dueMs = new Date(w.due_at).getTime();
+                  const dueLabel =
+                    dueMs <= state.loadedAt
+                      ? "повтор: сейчас"
+                      : `повтор: ${new Date(w.due_at).toLocaleDateString("ru-RU", {
+                          day: "numeric",
+                          month: "short",
+                        })}`;
+                  const badge =
+                    w.state === "new"
+                      ? { text: "новое", cls: "bg-foreground/10 text-foreground/70" }
+                      : w.state === "review"
+                        ? { text: "повторяется", cls: "bg-success/15 text-success" }
+                        : { text: "учится", cls: "bg-accent/15 text-accent-deep" };
+                  return (
+                    <li key={w.id} className="flex items-center justify-between gap-3 py-2.5">
+                      <div className="min-w-0">
+                        <p className="truncate">
+                          <span className="font-medium">{w.lemma}</span>
+                          <span className="text-foreground/70"> — {w.ru}</span>
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2 text-xs">
+                        <span className="text-foreground/50">{dueLabel}</span>
+                        <span className={`rounded-full px-2 py-0.5 font-medium ${badge.cls}`}>
+                          {badge.text}
+                        </span>
+                      </div>
+                    </li>
+                  );
+                })}
+            </ul>
+          </section>
         )}
 
         {state.phase === "ready" && (
