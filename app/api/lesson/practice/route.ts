@@ -53,8 +53,10 @@ export async function GET(req: NextRequest) {
       audioUrl: w.audio_path ? publicUrl("audio", w.audio_path) : null,
     }));
 
-  // грамматика, пройденная к этой главе: темы глав с позицией не выше текущей
-  // + сам текст урока. Формы вне пройденного в практику не попадают.
+  // грамматика, пройденная к этой главе: СТРОГО оглавление программы
+  // (названия и grammar-списки глав с позицией не выше текущей). Текст
+  // теории не подмешиваем: вскользь-упоминание («во множественном числе
+  // jie/jos») ложно открывало формы, которых ученик не проходил.
   const { data: chapters } = await supabase
     .from("chapters")
     .select("id, position, title, grammar")
@@ -63,7 +65,6 @@ export async function GET(req: NextRequest) {
   const coverageText = (chapters ?? [])
     .filter((c) => c.position <= position)
     .map((c) => `${c.title} ${(c.grammar ?? []).join(" ")}`)
-    .concat(lesson.grammar ?? "")
     .join("\n");
 
   return NextResponse.json({
