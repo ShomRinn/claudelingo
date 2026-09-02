@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
+import { activeProgramId } from "@/lib/activeProgram";
 import { doneChapterIds, learnerWords } from "@/lib/learnerWords";
 import { fillWordMorphology } from "@/lib/morph/fillWord";
 
@@ -28,9 +29,11 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ word });
   }
 
+  const programId = await activeProgramId(supabase);
   const { data, error } = await supabase
     .from("words")
-    .select("id, lemma, chapter_id")
+    .select("id, lemma, chapter_id, program_id")
+    .eq("program_id", programId ?? 0)
     .is("morphology", null)
     .order("id");
   if (error) {
@@ -38,7 +41,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
   // формы заполняем только словам, доступным ученику (пройденные главы)
-  const pending = learnerWords(data ?? [], await doneChapterIds(supabase)).map(
+  const pending = learnerWords(data ?? [], await doneChapterIds(supabase, programId), programId).map(
     ({ id, lemma }) => ({ id, lemma }),
   );
   return NextResponse.json({ pending });

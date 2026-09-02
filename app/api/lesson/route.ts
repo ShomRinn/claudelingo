@@ -184,7 +184,10 @@ export async function POST(req: NextRequest) {
   // Слова урока → словарь: дедуп лемм без учёта регистра против существующих,
   // затем upsert по lemma (конфликт — пропустить, на случай гонки);
   // srs_level=0 и due_at=now — дефолты схемы.
-  const { data: existingWords } = await supabase.from("words").select("lemma");
+  const { data: existingWords } = await supabase
+    .from("words")
+    .select("lemma")
+    .eq("program_id", chapter.program_id);
   const rows = filterNewLemmas(
     lesson.vocab,
     (existingWords ?? []).map((w) => w.lemma),
@@ -193,13 +196,14 @@ export async function POST(req: NextRequest) {
     ru: v.ru,
     example: v.example,
     chapter_id: chapterId,
+    program_id: chapter.program_id,
   }));
   const { error: wordsError } =
     rows.length === 0
       ? { error: null }
       : await supabase
           .from("words")
-          .upsert(rows, { onConflict: "lemma", ignoreDuplicates: true });
+          .upsert(rows, { onConflict: "lemma,program_id", ignoreDuplicates: true });
   const { error: statusError } = wordsError
     ? { error: null }
     : await supabase

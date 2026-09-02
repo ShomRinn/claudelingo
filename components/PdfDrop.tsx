@@ -2,14 +2,18 @@
 
 import { useRef, useState } from "react";
 
-export type UploadedBook = { bookId: number; fileName: string };
+export type UploadedBook = { bookId: number; programId?: number; fileName: string };
 
 type Props = {
   onUploaded: (book: UploadedBook) => void;
   onError: (message: string) => void;
+  /** книга открывает новый проект, а не вливается в активный */
+  newProject?: boolean;
+  /** название нового проекта (по умолчанию — имя файла) */
+  projectTitle?: string;
 };
 
-export default function PdfDrop({ onUploaded, onError }: Props) {
+export default function PdfDrop({ onUploaded, onError, newProject, projectTitle }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [lang, setLang] = useState<"ru" | "lt">("ru");
   const [dragOver, setDragOver] = useState(false);
@@ -31,13 +35,13 @@ export default function PdfDrop({ onUploaded, onError }: Props) {
       const res = await fetch("/api/program/upload-url", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fileName: file.name, lang }),
+        body: JSON.stringify({ fileName: file.name, lang, newProject, projectTitle }),
       });
       if (!res.ok) {
         const body = await res.json().catch(() => null);
         throw new Error(body?.error ?? `Сервер ответил ${res.status}`);
       }
-      const { bookId, uploadUrl } = await res.json();
+      const { bookId, programId, uploadUrl } = await res.json();
 
       // XHR ради прогресса загрузки — fetch его не отдаёт
       await new Promise<void>((resolve, reject) => {
@@ -58,7 +62,7 @@ export default function PdfDrop({ onUploaded, onError }: Props) {
         xhr.send(file);
       });
 
-      onUploaded({ bookId, fileName: file.name });
+      onUploaded({ bookId, programId, fileName: file.name });
     } catch (e) {
       onError(e instanceof Error ? e.message : "Не удалось загрузить файл");
     } finally {

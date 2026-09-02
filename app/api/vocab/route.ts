@@ -3,6 +3,7 @@ import { getSupabase } from "@/lib/supabase";
 import { publicUrl } from "@/lib/storage";
 import { isCompleteNounParadigm } from "@/lib/morph/types";
 import { topicOf } from "@/lib/cards";
+import { activeProgramId } from "@/lib/activeProgram";
 import { doneChapterIds, learnerWords } from "@/lib/learnerWords";
 
 /** Выучено = стабильность от месяца в state review. */
@@ -20,12 +21,14 @@ export async function GET(req: NextRequest) {
   // ?full=1 — с морфологией и частью речи (марафон строит дриллы сам)
   const full = req.nextUrl.searchParams.get("full") === "1";
   const supabase = getSupabase();
+  const programId = await activeProgramId(supabase);
 
   const { data, error } = await supabase
     .from("words")
     .select(
-      "id, lemma, ru, example, audio_path, pos, morphology, state, stability, difficulty, reps, lapses, due_at, last_review, topic, chapter_id, chapter:chapters(title)",
+      "id, lemma, ru, example, audio_path, pos, morphology, state, stability, difficulty, reps, lapses, due_at, last_review, topic, chapter_id, program_id, chapter:chapters(title)",
     )
+    .eq("program_id", programId ?? 0)
     .order("due_at");
   if (error) {
     console.error("[api/vocab]", error.message);
@@ -36,8 +39,8 @@ export async function GET(req: NextRequest) {
   // has_table — есть ли полная таблица склонения (сама парадигма не нужна);
   // topic — своя тема импортированной карточки или название главы урока
   // слова непройденных глав в словарь не попадают (уроки прегенерированы)
-  const done = await doneChapterIds(supabase);
-  const all = learnerWords(data ?? [], done).map(({ morphology, pos, chapter, topic, ...w }) => ({
+  const done = await doneChapterIds(supabase, programId);
+  const all = learnerWords(data ?? [], done, programId).map(({ morphology, pos, chapter, topic, ...w }) => ({
     ...w,
     audio_url: w.audio_path ? publicUrl("audio", w.audio_path) : null,
     has_table: isCompleteNounParadigm(morphology),

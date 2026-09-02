@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
+import { activeProgramId } from "@/lib/activeProgram";
 import { embeddedChapterTitle, topicOf } from "@/lib/cards";
 
 /**
@@ -22,7 +23,8 @@ export async function POST(req: NextRequest) {
   const supabase = getSupabase();
   const { data: words, error } = await supabase
     .from("words")
-    .select("id, topic, chapter:chapters(title)");
+    .select("id, topic, chapter:chapters(title)")
+    .eq("program_id", (await activeProgramId(supabase)) ?? 0);
   if (error) {
     console.error("[api/topics]", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });

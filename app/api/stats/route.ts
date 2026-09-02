@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabase } from "@/lib/supabase";
+import { activeProgramId } from "@/lib/activeProgram";
 import { doneChapterIds, learnerWords } from "@/lib/learnerWords";
 
 /** Выучено = стабильность от месяца в состоянии review (как в /api/vocab). */
@@ -23,13 +24,17 @@ function weekStart(iso: string): string {
  */
 export async function GET() {
   const supabase = getSupabase();
+  const programId = await activeProgramId(supabase);
   const [reviews, lessons, dialogues, stories, mined, words] = await Promise.all([
     supabase.from("reviews").select("at"),
     supabase.from("lessons").select("created_at"),
     supabase.from("dialogues").select("created_at"),
     supabase.from("stories").select("created_at"),
     supabase.from("mined_cards").select("created_at"),
-    supabase.from("words").select("created_at, state, stability, chapter_id"),
+    supabase
+      .from("words")
+      .select("created_at, state, stability, chapter_id, program_id")
+      .eq("program_id", programId ?? 0),
   ]);
   const firstError =
     reviews.error ?? lessons.error ?? dialogues.error ?? stories.error ?? mined.error ?? words.error;
@@ -50,7 +55,11 @@ export async function GET() {
   }
 
   // рост словаря: суммарное число слов на конец каждой недели
-  const wordRows = learnerWords(words.data ?? [], await doneChapterIds(supabase));
+  const wordRows = learnerWords(
+    words.data ?? [],
+    await doneChapterIds(supabase, programId),
+    programId,
+  );
   const byWeek = new Map<string, number>();
   for (const w of wordRows) {
     const key = weekStart(w.created_at);

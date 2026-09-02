@@ -115,7 +115,7 @@ export default function SettingsPage() {
   return (
     <main className="flex flex-1 justify-center p-6">
       <div className="w-full max-w-xl">
-        <Link href="/" className="text-sm text-foreground/70 hover:text-foreground">
+        <Link href="/program" className="text-sm text-foreground/70 hover:text-foreground">
           ← К программе
         </Link>
         <h1 className="mt-2 font-heading text-3xl font-semibold">Настройки</h1>

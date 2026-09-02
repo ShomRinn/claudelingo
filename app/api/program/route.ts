@@ -1,13 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
+import { activeProgramId } from "@/lib/activeProgram";
 import { deleteObjects, listObjects } from "@/lib/storage";
 
+/** Активный проект библиотеки с его главами и книгами. */
 export async function GET() {
   const supabase = getSupabase();
+  const programId = await activeProgramId(supabase);
   const { data: program, error } = await supabase
     .from("programs")
-    .select("id, title, created_at")
-    .limit(1)
+    .select("id, title, lang, emoji, created_at")
+    .eq("id", programId ?? 0)
     .maybeSingle();
   if (error) {
     console.error("[api/program]", error.message);
@@ -43,7 +46,8 @@ export async function DELETE(req: NextRequest) {
     .select("id")
     .eq("program_id", id);
 
-  // Каскад БД снесёт books/chapters/lessons; words не трогаем — выученное остаётся
+  // Каскад БД снесёт books/chapters/lessons и слова проекта (с 0014 слова
+  // привязаны к программе — другой проект их не увидит, хранить незачем)
   const { error } = await supabase.from("programs").delete().eq("id", id);
   if (error) {
     console.error("[api/program]", error.message);

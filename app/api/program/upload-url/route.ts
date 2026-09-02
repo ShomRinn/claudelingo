@@ -1,14 +1,19 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
+import { activeProgramId } from "@/lib/activeProgram";
 import { createSignedUploadUrl } from "@/lib/storage";
 
 export async function POST(req: NextRequest) {
   let fileName = "";
   let lang = "";
+  let newProject = false;
+  let projectTitle = "";
   try {
     const body = await req.json();
     fileName = typeof body?.fileName === "string" ? body.fileName.trim() : "";
     lang = body?.lang === "lt" ? "lt" : body?.lang === "ru" ? "ru" : "";
+    newProject = body?.newProject === true;
+    projectTitle = typeof body?.projectTitle === "string" ? body.projectTitle.trim() : "";
   } catch {
     // невалидный JSON — отдадим 400 ниже
   }
@@ -24,14 +29,14 @@ export async function POST(req: NextRequest) {
 
   const supabase = getSupabase();
 
-  // Программа одна; первая загрузка создаёт её
-  let { data: program } = await supabase
-    .from("programs")
-    .select("id")
-    .limit(1)
-    .maybeSingle();
+  // Книга либо вливается в активный проект, либо открывает новый
+  let program: { id: number } | null = null;
+  if (!newProject) {
+    const id = await activeProgramId(supabase);
+    if (id) program = { id };
+  }
   if (!program) {
-    const title = fileName.replace(/\.pdf$/i, "");
+    const title = projectTitle || fileName.replace(/\.pdf$/i, "");
     const { data, error } = await supabase
       .from("programs")
       .insert({ title, source_name: fileName })
@@ -61,7 +66,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const uploadUrl = await createSignedUploadUrl(`${book.id}/original.pdf`);
-    return NextResponse.json({ bookId: book.id, uploadUrl });
+    return NextResponse.json({ bookId: book.id, programId: program.id, uploadUrl });
   } catch (e) {
     console.error("[api/program/upload-url]", e instanceof Error ? e.message : "Storage недоступен");
     return NextResponse.json(

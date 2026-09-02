@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
+import { activeProgramId } from "@/lib/activeProgram";
 import { publicObjectExists, publicUrl } from "@/lib/storage";
 import { AUDIO_BUCKET, audioPath } from "@/lib/tts";
 import { buildDictationPool, extractAssemblePhrases } from "@/lib/dictation";
@@ -16,7 +17,8 @@ export async function GET(req: NextRequest) {
   const { data: doneChapters, error } = await supabase
     .from("chapters")
     .select("id")
-    .eq("status", "done");
+    .eq("status", "done")
+    .eq("program_id", (await activeProgramId(supabase)) ?? 0);
   if (error) {
     console.error("[api/dictation]", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
@@ -32,7 +34,10 @@ export async function GET(req: NextRequest) {
       .select("id, lemma, ru, audio_path")
       .in("chapter_id", chapterIds),
     supabase.from("lessons").select("content").in("chapter_id", chapterIds),
-    supabase.from("words").select("lemma"),
+    supabase
+      .from("words")
+      .select("lemma")
+      .eq("program_id", (await activeProgramId(supabase)) ?? 0),
   ]);
 
   const items = buildDictationPool(

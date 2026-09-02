@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
+import { activeProgramId } from "@/lib/activeProgram";
 import { publicUrl } from "@/lib/storage";
 import { buildLessonPractice, type PracticeWord } from "@/lib/lessonPractice";
 import { coveredGrammarKeys } from "@/lib/morph/covered";
@@ -28,7 +29,8 @@ export async function GET(req: NextRequest) {
 
   const { data: allWords, error } = await supabase
     .from("words")
-    .select("id, lemma, ru, pos, morphology, audio_path");
+    .select("id, lemma, ru, pos, morphology, audio_path")
+    .eq("program_id", (await activeProgramId(supabase)) ?? 0);
   if (error) {
     console.error("[api/lesson/practice]", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { after } from "next/server";
 import { z } from "zod";
 import { getSupabase } from "@/lib/supabase";
+import { activeProgramId } from "@/lib/activeProgram";
 import { complete } from "@/lib/llm";
 import { MAX_TOKENS, MODELS } from "@/lib/config";
 import { extractJson } from "@/lib/analyze";
@@ -41,7 +42,8 @@ export async function POST() {
   const { data: doneChapters } = await supabase
     .from("chapters")
     .select("id, title")
-    .eq("status", "done");
+    .eq("status", "done")
+    .eq("program_id", (await activeProgramId(supabase)) ?? 0);
   const chapterIds = (doneChapters ?? []).map((c) => c.id);
   if (chapterIds.length === 0) {
     return NextResponse.json(
@@ -49,7 +51,10 @@ export async function POST() {
       { status: 400 },
     );
   }
-  const { data: allWords } = await supabase.from("words").select("lemma, ru, morphology");
+  const { data: allWords } = await supabase
+    .from("words")
+    .select("lemma, ru, morphology")
+    .eq("program_id", (await activeProgramId(supabase)) ?? 0);
   const { data: doneWords } = await supabase
     .from("words")
     .select("lemma, ru")

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
+import { activeProgramId } from "@/lib/activeProgram";
 import { downloadObject } from "@/lib/storage";
 import { extractText } from "@/lib/pdf";
 import { complete } from "@/lib/llm";
@@ -96,7 +97,10 @@ export async function POST(req: NextRequest) {
   const windowIndex = (part - 1) % windows;
   const slice = text.slice(windowIndex * WINDOW, windowIndex * WINDOW + WINDOW * 2);
 
-  const { data: words } = await supabase.from("words").select("lemma, morphology");
+  const { data: words } = await supabase
+    .from("words")
+    .select("lemma, morphology")
+    .eq("program_id", (await activeProgramId(supabase)) ?? 0);
   const known = buildKnownForms(
     (words ?? []) as { lemma: string; morphology: Record<string, string> | null }[],
   );

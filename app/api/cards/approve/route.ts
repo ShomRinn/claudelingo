@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getSupabase } from "@/lib/supabase";
+import { activeProgramId } from "@/lib/activeProgram";
 import { dedupeCards, importedCardsSchema } from "@/lib/cards";
 
 const approveSchema = importedCardsSchema.extend({
@@ -24,6 +25,7 @@ export async function POST(req: NextRequest) {
   const { data: existingRows, error: existingError } = await supabase
     .from("words")
     .select("lemma")
+    .eq("program_id", (await activeProgramId(supabase)) ?? 0)
     .in("lemma", cards.map((c) => c.lt));
   if (existingError) {
     console.error("[api/cards/approve]", existingError.message);
@@ -33,6 +35,7 @@ export async function POST(req: NextRequest) {
   const fresh = cards.filter((c) => !existing.has(c.lt));
 
   if (fresh.length > 0) {
+    const programId = await activeProgramId(supabase);
     const { error: insertError } = await supabase.from("words").insert(
       fresh.map((c) => ({
         lemma: c.lt,
@@ -40,6 +43,7 @@ export async function POST(req: NextRequest) {
         example: c.example ?? null,
         topic,
         chapter_id: null,
+        program_id: programId,
       })),
     );
     if (insertError) {

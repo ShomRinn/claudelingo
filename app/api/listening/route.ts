@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { after } from "next/server";
 import { getSupabase } from "@/lib/supabase";
+import { activeProgramId } from "@/lib/activeProgram";
 import { complete } from "@/lib/llm";
 import { MAX_TOKENS, MODELS, TTS_VOICE_B } from "@/lib/config";
 import { extractJson } from "@/lib/analyze";
@@ -110,7 +111,8 @@ export async function POST() {
   const { data: doneChapters } = await supabase
     .from("chapters")
     .select("id")
-    .eq("status", "done");
+    .eq("status", "done")
+    .eq("program_id", (await activeProgramId(supabase)) ?? 0);
   const chapterIds = (doneChapters ?? []).map((c) => c.id);
   if (chapterIds.length === 0) {
     return NextResponse.json(

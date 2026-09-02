@@ -533,7 +533,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
       body: JSON.stringify({ chapterId: Number(chapterId) }),
     }).catch(() => null);
     if (res?.status === 204) {
-      router.push("/");
+      router.push("/program");
       return;
     }
     setMarking(false);
@@ -554,7 +554,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
             ← К уроку
           </button>
         ) : (
-          <Link href="/" className="text-sm text-foreground/70 hover:text-foreground">
+          <Link href="/program" className="text-sm text-foreground/70 hover:text-foreground">
             ← К программе
           </Link>
         )}

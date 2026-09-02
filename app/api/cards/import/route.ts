@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
+import { activeProgramId } from "@/lib/activeProgram";
 import { complete } from "@/lib/llm";
 import { MAX_TOKENS, MODELS } from "@/lib/config";
 import { extractJson } from "@/lib/analyze";
@@ -79,6 +80,7 @@ export async function POST(req: NextRequest) {
   const { data: existingRows } = await supabase
     .from("words")
     .select("lemma")
+    .eq("program_id", (await activeProgramId(supabase)) ?? 0)
     .in("lemma", cards.map((c) => c.lt));
   const existing = (existingRows ?? []).map((r) => r.lemma);
 

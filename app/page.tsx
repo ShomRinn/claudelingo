@@ -1,410 +1,184 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import PdfDrop, { type UploadedBook } from "@/components/PdfDrop";
-import Spinner from "@/components/Spinner";
-import ProgramPath, {
-  type BookView,
-  type ChapterView,
-} from "@/components/ProgramPath";
 import Logo from "@/components/Logo";
 import Mascot from "@/components/Mascot";
+import Spinner from "@/components/Spinner";
 import { saveSettings } from "@/lib/clientSettings";
 
-type ProgramData = {
+type LibraryProgram = {
   id: number;
   title: string;
-  chapters: ChapterView[];
-  books: BookView[];
+  lang: string | null;
+  emoji: string | null;
+  chapters: number;
+  done: number;
 };
 
-type Flow =
-  | { phase: "idle" }
-  | { phase: "uploading"; percent: number }
-  | { phase: "preparing" }
-  | { phase: "analyzing"; part: number; parts: number }
-  | {
-      phase: "error";
-      message: string;
-      resume?: { bookId: number; part: number; parts?: number };
-      resumePrepare?: { bookId: number };
-    };
+type State =
+  | { phase: "loading" }
+  | { phase: "error"; message: string }
+  | { phase: "ready"; programs: LibraryProgram[]; active: number | null };
 
-async function readError(res: Response): Promise<string> {
-  const body = await res.json().catch(() => null);
-  if (body?.error) return body.error;
-  if (res.status === 422) return "Модель не смогла разобрать эту часть книги даже со второй попытки.";
-  if (res.status === 502) return "Сервис модели сейчас недоступен. Попробуй чуть позже.";
-  return `Сервер ответил ${res.status}`;
+/** Обложки без картинок: градиент по id + эмодзи проекта. */
+const COVER_GRADIENTS = [
+  "from-amber-400 to-orange-600",
+  "from-sky-400 to-indigo-600",
+  "from-emerald-400 to-teal-600",
+  "from-rose-400 to-red-600",
+  "from-violet-400 to-purple-600",
+  "from-lime-400 to-green-600",
+];
+
+function coverEmoji(p: LibraryProgram): string {
+  if (p.emoji) return p.emoji;
+  if (p.lang === "lt" || /литов/i.test(p.title)) return "🇱🇹";
+  return "📘";
 }
 
-export default function Home() {
+/** Библиотека: каждый проект — книга на полке; плюс создание нового. */
+export default function LibraryPage() {
   const router = useRouter();
-  const [program, setProgram] = useState<ProgramData | null>(null);
-  const [loaded, setLoaded] = useState(false);
-  const [flow, setFlow] = useState<Flow>({ phase: "idle" });
-  const [addingBook, setAddingBook] = useState(false);
-  const [dueCount, setDueCount] = useState(0);
-  const [mistakeCount, setMistakeCount] = useState(0);
-  const [trainingsOpen, setTrainingsOpen] = useState(false);
+  const [state, setState] = useState<State>({ phase: "loading" });
+  const [opening, setOpening] = useState<number | null>(null);
 
-  const reload = useCallback(async () => {
+  const load = useCallback(async () => {
     // настройки живут в БД (шаг 60) — подтягиваем в localStorage
     void fetch("/api/settings")
       .then((r) => (r.ok ? r.json() : null))
       .then((b) => b?.settings && saveSettings(b.settings))
       .catch(() => null);
-    const [programRes, vocabRes, mistakesRes] = await Promise.all([
-      fetch("/api/program").catch(() => null),
-      fetch("/api/vocab?due=1").catch(() => null),
-      fetch("/api/mistake").catch(() => null),
-    ]);
-    if (programRes?.ok) {
-      const body = await programRes.json();
-      setProgram(body.program);
-    }
-    if (vocabRes?.ok) {
-      const body = await vocabRes.json();
-      setDueCount(body.stats?.due ?? 0);
-    }
-    if (mistakesRes?.ok) {
-      const body = await mistakesRes.json();
-      setMistakeCount(body.mistakes?.length ?? 0);
-    }
-    setLoaded(true);
-  }, []);
-
-  useEffect(() => {
-    // setState здесь только после await внутри reload — каскадных рендеров нет
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void reload();
-  }, [reload]);
-
-  const analyzeFrom = useCallback(
-    async (bookId: number, startPart: number, knownParts?: number) => {
-      let parts = knownParts ?? 0;
-      for (let part = startPart; parts === 0 || part <= parts; part++) {
-        setFlow({ phase: "analyzing", part, parts: parts || part });
-        let res: Response;
-        try {
-          res = await fetch("/api/program/analyze", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ bookId, part }),
-          });
-        } catch {
-          setFlow({
-            phase: "error",
-            message: "Обрыв сети во время анализа.",
-            resume: { bookId, part, parts: parts || undefined },
-          });
-          return;
-        }
-        if (!res.ok) {
-          setFlow({
-            phase: "error",
-            message: await readError(res),
-            resume: { bookId, part, parts: parts || undefined },
-          });
-          return;
-        }
-        const body = await res.json();
-        parts = body.parts;
-        if (part >= parts) break;
-      }
-      setFlow({ phase: "idle" });
-      setAddingBook(false);
-      await reload();
-    },
-    [reload],
-  );
-
-  const startPipeline = useCallback(
-    async (book: UploadedBook) => {
-      setFlow({ phase: "preparing" });
-      let res: Response;
-      try {
-        res = await fetch("/api/program/prepare", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ bookId: book.bookId }),
-        });
-      } catch {
-        setFlow({
-          phase: "error",
-          message: "Обрыв сети при подготовке файла.",
-          resumePrepare: { bookId: book.bookId },
-        });
-        return;
-      }
-      if (!res.ok) {
-        setFlow({
-          phase: "error",
-          message: await readError(res),
-          resumePrepare: { bookId: book.bookId },
-        });
-        return;
-      }
-      const { parts } = await res.json();
-      await analyzeFrom(book.bookId, 1, parts);
-    },
-    [analyzeFrom],
-  );
-
-  async function resetProgram() {
-    if (!program) return;
-    if (!confirm("Сбросить программу и загрузить другой PDF? Словарь останется.")) {
+    const res = await fetch("/api/program/list").catch(() => null);
+    if (!res?.ok) {
+      setState({ phase: "error", message: "Не удалось загрузить библиотеку." });
       return;
     }
-    const res = await fetch(`/api/program?id=${program.id}`, { method: "DELETE" });
-    if (res.ok) {
-      setProgram(null);
-      setFlow({ phase: "idle" });
-    }
-  }
+    const body = await res.json();
+    setState({ phase: "ready", programs: body.programs ?? [], active: body.active });
+  }, []);
 
-  const busy =
-    flow.phase === "uploading" ||
-    flow.phase === "preparing" ||
-    flow.phase === "analyzing";
-  const showDrop =
-    loaded && !busy && (!program || program.chapters.length === 0 || addingBook);
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    void load();
+  }, [load]);
+
+  async function open(programId: number) {
+    if (opening !== null) return;
+    setOpening(programId);
+    const res = await fetch("/api/program/select", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ programId }),
+    }).catch(() => null);
+    if (res?.ok) {
+      router.push("/program");
+      return;
+    }
+    setOpening(null);
+  }
 
   return (
     <main className="flex flex-1 justify-center p-6">
-      <div className="w-full max-w-xl">
-        <header className="mb-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+      <div className="w-full max-w-2xl">
+        <header className="mb-8 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
           <div>
             <Logo />
-            <h1 className="mt-2 font-heading text-3xl font-semibold">
-              {program && program.chapters.length > 0 && !addingBook
-                ? "Твоя программа"
-                : "Начнём с учебника"}
-            </h1>
+            <h1 className="mt-2 font-heading text-3xl font-semibold">Библиотека</h1>
+            <p className="mt-1 text-sm text-foreground/70">
+              Каждый проект — своя книга, программа и словарь.
+            </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <Link
-              href="/settings"
-              aria-label="Настройки"
-              title="Настройки"
-              className="flex h-11 w-11 items-center justify-center rounded-full bg-surface shadow-sm transition-colors hover:bg-accent/10"
-            >
-              <span aria-hidden>⚙️</span>
-            </Link>
-            <Link
-              href="/stats"
-              aria-label="Статистика"
-              title="Статистика"
-              className="flex h-11 w-11 items-center justify-center rounded-full bg-surface shadow-sm transition-colors hover:bg-accent/10"
-            >
-              <span aria-hidden>📈</span>
-            </Link>
-            {mistakeCount > 0 && (
-              <Link
-                href="/mistakes"
-                className="rounded-full bg-danger px-4 py-2 text-sm font-medium whitespace-nowrap text-white shadow-sm"
-              >
-                Ошибки · {mistakeCount}
-              </Link>
-            )}
-            {dueCount > 0 && (
-              <Link
-                href="/vocab"
-                className="rounded-full bg-accent px-4 py-2 text-sm font-medium whitespace-nowrap text-accent-ink shadow-sm"
-              >
-                Слова · {dueCount}
-              </Link>
-            )}
-          </div>
+          <Link
+            href="/settings"
+            aria-label="Настройки"
+            title="Настройки"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-surface shadow-sm transition-colors hover:bg-accent/10"
+          >
+            <span aria-hidden>⚙️</span>
+          </Link>
         </header>
 
-        {loaded && !busy && !addingBook && program && program.chapters.length > 0 && (
-          <div className="mb-8 space-y-3">
-            <Link
-              href="/daily"
-              className="flex items-center justify-between gap-3 rounded-2xl bg-accent px-5 py-4 font-medium text-accent-ink shadow-sm transition-transform hover:scale-[1.01]"
-            >
-              <span className="whitespace-nowrap">⚡ Тренировка дня</span>
-              <span className="hidden text-sm opacity-80 sm:inline">
-                микс повторов, ошибок и упражнений →
-              </span>
-              <span className="text-sm opacity-80 sm:hidden">→</span>
-            </Link>
+        {state.phase === "loading" && <Spinner text="Открываю библиотеку…" />}
 
-            {program.chapters.some((c) => c.status === "done") && (
-              <Link
-                href="/marathon"
-                className="flex items-center justify-between gap-3 rounded-2xl bg-surface px-5 py-4 font-medium shadow-sm transition-transform hover:scale-[1.01]"
+        {state.phase === "error" && (
+          <div className="rounded-2xl border border-danger/30 bg-danger/5 p-5">
+            <p className="text-sm text-danger">{state.message}</p>
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="mt-3 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-ink"
+            >
+              Попробовать ещё раз
+            </button>
+          </div>
+        )}
+
+        {state.phase === "ready" && (
+          <div className="grid grid-cols-2 gap-5 sm:grid-cols-3">
+            {state.programs.map((p, i) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => void open(p.id)}
+                disabled={opening !== null}
+                className="group text-left disabled:opacity-60"
               >
-                <span className="whitespace-nowrap">🔥 Марафон</span>
-                <span className="hidden text-sm text-foreground/70 sm:inline">
-                  бесконечная линия по пройденным темам →
-                </span>
-                <span className="text-sm text-foreground/70 sm:hidden">→</span>
-              </Link>
-            )}
-
-            <Link
-              href="/cards"
-              className="flex items-center justify-between gap-3 rounded-2xl bg-surface px-5 py-4 font-medium shadow-sm transition-transform hover:scale-[1.01]"
-            >
-              <span className="whitespace-nowrap">🃏 Карточки</span>
-              <span className="hidden text-sm text-foreground/70 sm:inline">
-                колоды по темам, импорт из PDF →
-              </span>
-              <span className="text-sm text-foreground/70 sm:hidden">→</span>
-            </Link>
-
-            {program.chapters.some((c) => c.status === "done") && (
-              <div className="rounded-2xl bg-surface shadow-sm">
-                <button
-                  type="button"
-                  onClick={() => setTrainingsOpen((o) => !o)}
-                  className="flex w-full items-center justify-between px-5 py-3.5 font-medium"
+                <div
+                  className={`relative flex aspect-[3/4] flex-col justify-between overflow-hidden rounded-r-2xl rounded-l-md bg-gradient-to-br p-4 text-white shadow-md transition-transform group-hover:-translate-y-1 group-hover:shadow-lg ${
+                    COVER_GRADIENTS[i % COVER_GRADIENTS.length]
+                  }`}
                 >
-                  <span>Тренировки</span>
-                  <span className="text-sm text-foreground/70">
-                    13 режимов {trainingsOpen ? "▴" : "▾"}
+                  {/* корешок книги */}
+                  <div className="absolute inset-y-0 left-0 w-2 bg-black/20" />
+                  <span className="ml-2 text-4xl drop-shadow-sm" aria-hidden>
+                    {coverEmoji(p)}
                   </span>
-                </button>
-                {trainingsOpen && (
-                  <nav className="grid grid-cols-3 gap-2 px-4 pb-4 sm:grid-cols-4">
-                    {[
-                      { href: "/dictation", label: "Диктант", icon: "🎧" },
-                      { href: "/recall", label: "По памяти", icon: "🧠" },
-                      { href: "/shadowing", label: "Вслух", icon: "🗣" },
-                      { href: "/listening", label: "Аудирование", icon: "👂" },
-                      { href: "/forms", label: "Формы", icon: "🔠" },
-                      { href: "/endings", label: "Окончания", icon: "✍️" },
-                      { href: "/drill", label: "Один падеж", icon: "🔁" },
-                      { href: "/transform", label: "Смена формы", icon: "🔀" },
-                      { href: "/cloze", label: "Предлоги", icon: "🔗" },
-                      { href: "/mining", label: "Из учебника", icon: "⛏" },
-                      { href: "/weak", label: "Слабые места", icon: "🩹" },
-                      { href: "/stories", label: "Истории", icon: "📖" },
-                      { href: "/pronounce", label: "Произношение", icon: "🎤" },
-                    ].map(({ href, label, icon }) => (
-                      <Link
-                        key={href}
-                        href={href}
-                        className="flex flex-col items-center gap-1 rounded-xl bg-foreground/5 px-2 py-3 text-center transition-colors hover:bg-accent/10"
-                      >
-                        <span aria-hidden className="text-lg">
-                          {icon}
-                        </span>
-                        <span className="text-xs font-medium leading-tight">{label}</span>
-                      </Link>
-                    ))}
-                  </nav>
-                )}
+                  <div className="ml-2">
+                    <p className="font-heading text-lg leading-snug font-semibold drop-shadow-sm">
+                      {p.title}
+                    </p>
+                    {p.chapters > 0 && (
+                      <>
+                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/25">
+                          <div
+                            className="h-full rounded-full bg-white/90"
+                            style={{ width: `${(p.done / p.chapters) * 100}%` }}
+                          />
+                        </div>
+                        <p className="mt-1 text-xs text-white/85">
+                          {opening === p.id
+                            ? "Открываю…"
+                            : `пройдено ${p.done} из ${p.chapters}`}
+                        </p>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </button>
+            ))}
+
+            <Link href="/new" className="group text-left">
+              <div className="flex aspect-[3/4] flex-col items-center justify-center gap-2 rounded-r-2xl rounded-l-md border-2 border-dashed border-foreground/25 bg-surface p-4 text-center shadow-sm transition-all group-hover:-translate-y-1 group-hover:border-accent group-hover:shadow-md">
+                <span className="text-3xl text-foreground/50" aria-hidden>
+                  ＋
+                </span>
+                <p className="font-medium">Новый проект</p>
+                <p className="text-xs text-foreground/60">
+                  загрузи книгу — соберу программу
+                </p>
               </div>
-            )}
+            </Link>
           </div>
         )}
 
-        {!loaded && <Spinner text="Загружаю программу…" />}
-
-        {flow.phase === "preparing" && <Spinner text="Готовлю файл: считаю страницы и режу на части…" />}
-        {flow.phase === "analyzing" && (
-          <Spinner text={`Анализирую часть ${flow.part} из ${flow.parts}… Это небыстро — можно отойти за кофе.`} />
-        )}
-
-        {flow.phase === "error" && (
-          <div className="mb-6 rounded-2xl border border-danger/30 bg-danger/5 p-5">
-            <p className="text-sm text-danger">{flow.message}</p>
-            <div className="mt-3 flex gap-3">
-              {flow.resume && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    void analyzeFrom(
-                      flow.resume!.bookId,
-                      flow.resume!.part,
-                      flow.resume!.parts,
-                    )
-                  }
-                  className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-ink"
-                >
-                  Продолжить с части {flow.resume.part}
-                </button>
-              )}
-              {flow.resumePrepare && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    void startPipeline({
-                      bookId: flow.resumePrepare!.bookId,
-                      fileName: "",
-                    })
-                  }
-                  className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-ink"
-                >
-                  Повторить подготовку
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setFlow({ phase: "idle" })}
-                className="rounded-lg px-4 py-2 text-sm text-foreground/70"
-              >
-                Закрыть
-              </button>
-            </div>
+        {state.phase === "ready" && state.programs.length === 0 && (
+          <div className="mt-8 flex justify-center">
+            <Mascot mood="idle" size={110} />
           </div>
-        )}
-
-        {showDrop && (
-          <div className="rounded-2xl bg-surface p-8 shadow-sm">
-            <div className="mb-4 flex justify-center">
-              <Mascot mood="idle" size={110} />
-            </div>
-            <p className="mb-6 text-foreground/70">
-              {addingBook
-                ? "Вторая книга вольётся в ту же программу: пересечения тем объединятся."
-                : "Загрузи PDF — я разберу его на темы и построю программу занятий."}
-            </p>
-            <PdfDrop
-              onUploaded={(book) => void startPipeline(book)}
-              onError={(message) => setFlow({ phase: "error", message })}
-            />
-            {addingBook && (
-              <button
-                type="button"
-                onClick={() => setAddingBook(false)}
-                className="mt-4 text-sm text-foreground/70"
-              >
-                ← Назад к программе
-              </button>
-            )}
-          </div>
-        )}
-
-        {loaded && program && program.chapters.length > 0 && !addingBook && !busy && (
-          <>
-            <ProgramPath
-              chapters={program.chapters}
-              books={program.books}
-              onOpenChapter={(chapterId) => router.push(`/lesson/${chapterId}`)}
-            />
-            <div className="mt-10 flex items-center justify-between border-t border-foreground/10 pt-6">
-              <button
-                type="button"
-                onClick={() => setAddingBook(true)}
-                className="rounded-lg bg-surface px-4 py-2 text-sm font-medium shadow-sm"
-              >
-                + Добавить книгу
-              </button>
-              <button
-                type="button"
-                onClick={() => void resetProgram()}
-                className="text-sm text-danger hover:underline"
-              >
-                Сбросить и загрузить другой PDF
-              </button>
-            </div>
-          </>
         )}
       </div>
     </main>

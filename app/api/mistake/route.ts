@@ -1,15 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
+import { activeProgramId } from "@/lib/activeProgram";
 
 const KINDS = ["lexical", "morph", "diacritic", "other"] as const;
 type MistakeKind = (typeof KINDS)[number];
 
-/** Невычищенные ошибки — материал для «Работы над ошибками». */
+/** Невычищенные ошибки активного проекта — материал для «Работы над ошибками». */
 export async function GET() {
   const supabase = getSupabase();
   const { data, error } = await supabase
     .from("mistakes")
     .select("id, word_id, kind, payload, source, created_at")
+    .eq("program_id", (await activeProgramId(supabase)) ?? 0)
     .is("cleared_at", null)
     .order("created_at");
   if (error) {
@@ -69,7 +71,13 @@ export async function POST(req: NextRequest) {
 
   const { data, error } = await supabase
     .from("mistakes")
-    .insert({ word_id: wordId, kind, payload, source })
+    .insert({
+      word_id: wordId,
+      kind,
+      payload,
+      source,
+      program_id: await activeProgramId(supabase),
+    })
     .select("id")
     .single();
   if (error) {

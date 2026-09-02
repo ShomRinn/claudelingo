@@ -214,7 +214,7 @@ export default function MistakesPage() {
     <main className="flex flex-1 justify-center p-6">
       <div className="w-full max-w-xl">
         <div className="flex items-center justify-between">
-          <Link href="/" className="text-sm text-foreground/70 hover:text-foreground">
+          <Link href="/program" className="text-sm text-foreground/70 hover:text-foreground">
             ← К программе
           </Link>
           <span className="flex items-center gap-3">
