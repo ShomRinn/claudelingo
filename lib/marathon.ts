@@ -5,6 +5,7 @@ import { pickEndingExercises, type EndingExercise } from "./morph/ending";
 import { pickTransformTasks, type TransformTask } from "./morph/transform";
 import { pickClozeTasks, type ClozeTask } from "./morph/cloze";
 import { blankWord, splitExample } from "./wordCloze";
+import { isFormKeyCovered } from "./morph/covered";
 
 /**
  * Марафон: бесконечная линия заданий по пройденным темам. Каждый шаг —
@@ -52,6 +53,8 @@ export function nextMarathonTask(args: {
   lastWordId?: number | null;
   /** порядковый номер задания (для периодического match) */
   step: number;
+  /** пройденные грамматические ключи: дриллы вне пройденного не выдаются */
+  coveredKeys?: string[];
   rng?: () => number;
 }): MarathonTask | null {
   const rng = args.rng ?? Math.random;
@@ -95,22 +98,25 @@ export function nextMarathonTask(args: {
       ? { type: "word-cloze", word: w, sentence: blanked.sentence, ru: split.ru, answer: blanked.answer }
       : null;
   }, 1);
-  // грамматика строится по всему словарю (слова с заполненными формами)
+  // грамматика — по всему словарю, но только пройденные формы
+  const covered = args.coveredKeys ? new Set(args.coveredKeys) : null;
+  const keyOk = (...keys: string[]) =>
+    !covered || keys.every((key) => isFormKeyCovered(key, covered));
   push(() => {
     const e = pickFormExercises(words, 1, rng)[0];
-    return e ? { type: "form-choice", exercise: e } : null;
+    return e && keyOk(e.targetKey) ? { type: "form-choice", exercise: e } : null;
   }, 1);
   push(() => {
     const e = pickEndingExercises(words, 1, rng)[0];
-    return e ? { type: "ending", exercise: e } : null;
+    return e && keyOk(e.targetKey) ? { type: "ending", exercise: e } : null;
   }, 1);
   push(() => {
     const t = pickTransformTasks(words, 1, rng)[0];
-    return t ? { type: "transform", task: t } : null;
+    return t && keyOk(t.fromKey, t.toKey) ? { type: "transform", task: t } : null;
   }, 1);
   push(() => {
     const t = pickClozeTasks(words, 1, rng)[0];
-    return t ? { type: "grammar-cloze", task: t } : null;
+    return t && keyOk(t.targetKey) ? { type: "grammar-cloze", task: t } : null;
   }, 1);
 
   for (const gen of shuffle(gens, rng)) {

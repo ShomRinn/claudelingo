@@ -57,7 +57,8 @@ export async function GET(req: NextRequest) {
   // + сам текст урока. Формы вне пройденного в практику не попадают.
   const { data: chapters } = await supabase
     .from("chapters")
-    .select("id, position, title, grammar");
+    .select("id, position, title, grammar")
+    .eq("program_id", (await activeProgramId(supabase)) ?? 0);
   const position = (chapters ?? []).find((c) => c.id === chapterId)?.position ?? 0;
   const coverageText = (chapters ?? [])
     .filter((c) => c.position <= position)

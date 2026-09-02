@@ -298,6 +298,27 @@ button:active:not(:disabled) {
 }
 .lesson-theory blockquote p { margin: 0.2em 0; }
 
+/* книги библиотеки: на десктопе мягкий подъём по hover, на телефоне
+   hover-эффектов нет (иначе «залипают» после тапа) — только лёгкое
+   пружинистое нажатие */
+.book {
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .book-link:hover .book {
+    transform: translateY(-6px);
+    box-shadow:
+      0 18px 28px -10px rgba(0, 0, 0, 0.45),
+      0 6px 10px rgba(0, 0, 0, 0.16);
+  }
+}
+.book-link:active .book {
+  transform: scale(0.97);
+  transition-duration: 0.08s;
+}
+
 /* флип-карточки (страница «Карточки»): 3D-переворот по клику */
 .flip-scene {
   perspective: 1200px;

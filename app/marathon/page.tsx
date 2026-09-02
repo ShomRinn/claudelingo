@@ -27,7 +27,7 @@ const BEST_KEY = "marathon-best-v1";
 type State =
   | { phase: "loading" }
   | { phase: "error"; message: string }
-  | { phase: "ready"; words: MarathonWord[]; ruPool: string[]; dictionary: string[] };
+  | { phase: "ready"; words: MarathonWord[]; ruPool: string[]; dictionary: string[]; coveredKeys: string[] };
 
 /**
  * Марафон: бесконечные задания по пройденным темам всеми доступными
@@ -84,8 +84,9 @@ export default function MarathonPage() {
     }));
     const dictionary = words.flatMap((w) => w.lemma.split("/").map((p) => p.trim()));
     const ruPool = words.map((w) => w.ru);
-    setState({ phase: "ready", words, ruPool, dictionary });
-    const first = nextMarathonTask({ words, ruPool, speech: recordingSupported(), step: 0 });
+    const coveredKeys: string[] = body.coveredKeys ?? [];
+    setState({ phase: "ready", words, ruPool, dictionary, coveredKeys });
+    const first = nextMarathonTask({ words, ruPool, coveredKeys, speech: recordingSupported(), step: 0 });
     setTask(first);
     setStep(1);
   }, []);
@@ -127,6 +128,7 @@ export default function MarathonPage() {
       nextMarathonTask({
         words: state.words,
         ruPool: state.ruPool,
+        coveredKeys: state.coveredKeys,
         speech: recordingSupported(),
         lastWordId: wordId,
         step,

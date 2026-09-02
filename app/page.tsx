@@ -23,14 +23,14 @@ type State =
   | { phase: "error"; message: string }
   | { phase: "ready"; programs: LibraryProgram[]; active: number | null };
 
-/** Обложки без картинок: пары цветов по порядку на полке. */
+/** Обложки без картинок: спокойные «переплётные» цвета по порядку на полке. */
 const COVERS = [
-  { from: "#f59e0b", to: "#c2410c" },
-  { from: "#38bdf8", to: "#4338ca" },
-  { from: "#34d399", to: "#0f766e" },
-  { from: "#fb7185", to: "#be123c" },
-  { from: "#a78bfa", to: "#6d28d9" },
-  { from: "#a3e635", to: "#15803d" },
+  { from: "#b45309", to: "#7c2d12" }, // тёплая охра
+  { from: "#1d4ed8", to: "#1e1b4b" }, // полночно-синий
+  { from: "#0f766e", to: "#134e4a" }, // хвойный
+  { from: "#be123c", to: "#4c0519" }, // винный
+  { from: "#6d28d9", to: "#312e81" }, // чернильный
+  { from: "#4d7c0f", to: "#1a2e05" }, // оливковый
 ];
 
 const LANG_EMOJI: Record<string, string> = {
@@ -45,7 +45,7 @@ function coverEmoji(p: LibraryProgram): string {
   return p.emoji ?? LANG_EMOJI[p.lang ?? ""] ?? "📘";
 }
 
-/** CSS-книга: корешок со сгибом, срез страниц, блик и тиснёная рамка. */
+/** CSS-книга: тихая классическая обложка — корешок, срез страниц, линейки. */
 function BookCover({
   program,
   index,
@@ -58,69 +58,63 @@ function BookCover({
   const cover = COVERS[index % COVERS.length];
   return (
     <div
-      className="relative flex aspect-[3/4] flex-col overflow-hidden rounded-r-xl rounded-l-[4px] text-white transition-all duration-200 group-hover:-translate-y-1.5 group-hover:rotate-[0.6deg]"
+      className="book relative flex aspect-[3/4] flex-col overflow-hidden rounded-r-lg rounded-l-[3px] text-white"
       style={{
-        background: `linear-gradient(135deg, ${cover.from} 0%, ${cover.to} 100%)`,
+        background: `linear-gradient(160deg, ${cover.from} 0%, ${cover.to} 100%)`,
         boxShadow:
-          "0 10px 22px -8px rgba(0,0,0,0.45), 0 3px 6px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.25)",
+          "0 10px 20px -8px rgba(0,0,0,0.4), 0 2px 5px rgba(0,0,0,0.15), inset 0 1px 0 rgba(255,255,255,0.18)",
       }}
     >
-      {/* корешок: тень переплёта и светлая линия сгиба */}
+      {/* корешок: узкая тень переплёта с тонкой линией сгиба */}
       <div
-        className="absolute inset-y-0 left-0 w-[14px]"
+        className="absolute inset-y-0 left-0 w-[10px]"
         style={{
           background:
-            "linear-gradient(90deg, rgba(0,0,0,0.38) 0%, rgba(0,0,0,0.18) 55%, rgba(255,255,255,0.28) 78%, rgba(0,0,0,0.12) 100%)",
+            "linear-gradient(90deg, rgba(0,0,0,0.32) 0%, rgba(0,0,0,0.12) 45%, rgba(255,255,255,0.16) 72%, rgba(0,0,0,0.08) 100%)",
         }}
       />
       {/* срез страниц справа */}
       <div
-        className="absolute inset-y-[3px] right-0 w-[5px] rounded-r-xl"
+        className="absolute inset-y-[3px] right-0 w-[3px] rounded-r-lg"
         style={{
           background:
-            "repeating-linear-gradient(180deg, #f6f1e5 0px, #f6f1e5 2px, #d9d2c0 2.5px, #f6f1e5 3px)",
+            "repeating-linear-gradient(180deg, #efe9db 0px, #efe9db 2px, #d6cfbd 2.5px, #efe9db 3px)",
         }}
       />
-      {/* мягкий блик по диагонали */}
+      {/* едва заметный свет сверху */}
       <div
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            "linear-gradient(120deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.05) 32%, rgba(255,255,255,0) 50%, rgba(0,0,0,0.10) 100%)",
+            "linear-gradient(180deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0) 30%, rgba(0,0,0,0.12) 100%)",
         }}
       />
-      {/* тиснёная рамка */}
-      <div className="pointer-events-none absolute inset-[10px] left-[20px] rounded-lg border border-white/25" />
 
-      <div className="relative flex flex-1 flex-col items-center justify-center gap-2 px-4 pl-6 text-center">
-        <span
-          className="flex h-14 w-14 items-center justify-center rounded-full text-3xl"
-          style={{
-            background: "rgba(255,255,255,0.18)",
-            boxShadow: "inset 0 1px 3px rgba(0,0,0,0.25), 0 1px 0 rgba(255,255,255,0.3)",
-          }}
-          aria-hidden
-        >
+      <div className="relative flex flex-1 flex-col items-center justify-center gap-3 px-5 pl-6 text-center">
+        <span className="text-3xl" aria-hidden>
           {coverEmoji(program)}
         </span>
-        <p
-          className="font-heading text-lg leading-snug font-semibold"
-          style={{ textShadow: "0 1px 2px rgba(0,0,0,0.35)" }}
-        >
-          {program.title}
-        </p>
+        {/* классические линейки вокруг названия */}
+        <div className="w-full border-y border-white/30 py-2.5">
+          <p
+            className="font-heading text-lg leading-snug font-semibold"
+            style={{ textShadow: "0 1px 2px rgba(0,0,0,0.3)" }}
+          >
+            {program.title}
+          </p>
+        </div>
       </div>
 
-      <div className="relative px-4 pb-4 pl-6">
+      <div className="relative px-5 pb-4 pl-6">
         {program.chapters > 0 && (
           <>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/25">
+            <div className="h-1 w-full overflow-hidden rounded-full bg-black/25">
               <div
-                className="h-full rounded-full bg-white/90"
+                className="h-full rounded-full bg-white/85"
                 style={{ width: `${(program.done / program.chapters) * 100}%` }}
               />
             </div>
-            {caption && <p className="mt-1.5 text-xs text-white/85">{caption}</p>}
+            {caption && <p className="mt-1.5 text-xs text-white/80">{caption}</p>}
           </>
         )}
       </div>
@@ -215,7 +209,7 @@ export default function LibraryPage() {
                 type="button"
                 onClick={() => void open(p.id)}
                 disabled={opening !== null}
-                className="group text-left disabled:opacity-60"
+                className="book-link text-left disabled:opacity-60"
               >
                 <BookCover
                   program={p}
@@ -229,8 +223,8 @@ export default function LibraryPage() {
               </button>
             ))}
 
-            <Link href="/new" className="group text-left">
-              <div className="flex aspect-[3/4] flex-col items-center justify-center gap-2 rounded-r-xl rounded-l-[4px] border-2 border-dashed border-foreground/25 bg-surface p-4 text-center shadow-sm transition-all duration-200 group-hover:-translate-y-1.5 group-hover:border-accent group-hover:shadow-md">
+            <Link href="/new" className="book-link text-left">
+              <div className="book flex aspect-[3/4] flex-col items-center justify-center gap-2 rounded-r-lg rounded-l-[3px] border-2 border-dashed border-foreground/25 bg-surface p-4 text-center shadow-sm">
                 <span className="text-3xl text-foreground/50" aria-hidden>
                   ＋
                 </span>

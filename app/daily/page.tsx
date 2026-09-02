@@ -106,6 +106,7 @@ export default function DailyPage() {
       sessionSize: size,
       modeHistory: loadModeHistory(),
       speech: recordingSupported(),
+      coveredKeys: body.coveredKeys ?? [],
     });
     const dictionary = body.dictionary ?? [];
     const ruPool = (body.dueWords as DailyWord[]).map((w) => w.ru);

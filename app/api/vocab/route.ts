@@ -5,6 +5,7 @@ import { isCompleteNounParadigm } from "@/lib/morph/types";
 import { topicOf } from "@/lib/cards";
 import { activeProgramId } from "@/lib/activeProgram";
 import { doneChapterIds, learnerWords } from "@/lib/learnerWords";
+import { programCoveredKeys } from "@/lib/coverage";
 
 /** Выучено = стабильность от месяца в state review. */
 const LEARNED_STABILITY_DAYS = 30;
@@ -62,5 +63,9 @@ export async function GET(req: NextRequest) {
     due: due.length,
   };
 
-  return NextResponse.json({ words: dueOnly ? due : all, stats });
+  return NextResponse.json({
+    words: dueOnly ? due : all,
+    stats,
+    ...(full ? { coveredKeys: await programCoveredKeys(supabase, programId) } : {}),
+  });
 }

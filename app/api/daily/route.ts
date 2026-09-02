@@ -3,6 +3,7 @@ import { getSupabase } from "@/lib/supabase";
 import { activeProgramId } from "@/lib/activeProgram";
 import { doneChapterIds, learnerWords } from "@/lib/learnerWords";
 import { publicUrl } from "@/lib/storage";
+import { programCoveredKeys } from "@/lib/coverage";
 import type { DailyWord } from "@/lib/daily";
 
 /**
@@ -50,6 +51,7 @@ export async function GET() {
 
   return NextResponse.json({
     dueWords,
+    coveredKeys: await programCoveredKeys(supabase, programId),
     mistakes: mistakes ?? [],
     dictionary: learner.flatMap((w) =>
       w.lemma.split("/").map((part: string) => part.trim()),

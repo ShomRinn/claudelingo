@@ -9,6 +9,7 @@ import { pickFormExercises, type FormExercise, type FormWord } from "./morph/gen
 import { pickEndingExercises, type EndingExercise } from "./morph/ending";
 import { pickTransformTasks, type TransformTask } from "./morph/transform";
 import { pickClozeTasks, type ClozeTask } from "./morph/cloze";
+import { isFormKeyCovered } from "./morph/covered";
 import type { MistakeLike } from "./mistakeRouting";
 
 /**
@@ -85,6 +86,8 @@ export function buildDailySession(args: {
   modeHistory?: Record<number, ReviewMode>;
   /** Web Speech доступен — можно выдавать задания «произнеси» */
   speech?: boolean;
+  /** пройденные грамматические ключи: дриллы вне пройденного не выдаются */
+  coveredKeys?: string[];
   rng?: () => number;
 }): DailyItem[] {
   const rng = args.rng ?? Math.random;
@@ -117,20 +120,25 @@ export function buildDailySession(args: {
     : [];
 
   const morphable = args.dueWords.filter((w) => w.morphology);
+  // формы вне пройденной грамматики не спрашиваем (галининкас после
+  // урока про алфавит — реальный баг); без списка — фильтра нет
+  const covered = args.coveredKeys ? new Set(args.coveredKeys) : null;
+  const keyOk = (...keys: string[]) =>
+    !covered || keys.every((key) => isFormKeyCovered(key, covered));
   const grammarItems: DailyItem[] = shuffle(
     [
-      ...pickFormExercises(morphable, 2, rng).map(
-        (exercise): DailyItem => ({ kind: "form-choice", exercise }),
-      ),
-      ...pickEndingExercises(morphable, 2, rng).map(
-        (exercise): DailyItem => ({ kind: "ending", exercise }),
-      ),
-      ...pickTransformTasks(morphable, 1, rng).map(
-        (task): DailyItem => ({ kind: "transform", task }),
-      ),
-      ...pickClozeTasks(morphable, 1, rng).map(
-        (task): DailyItem => ({ kind: "cloze", task }),
-      ),
+      ...pickFormExercises(morphable, 2, rng)
+        .filter((e) => keyOk(e.targetKey))
+        .map((exercise): DailyItem => ({ kind: "form-choice", exercise })),
+      ...pickEndingExercises(morphable, 2, rng)
+        .filter((e) => keyOk(e.targetKey))
+        .map((exercise): DailyItem => ({ kind: "ending", exercise })),
+      ...pickTransformTasks(morphable, 1, rng)
+        .filter((t) => keyOk(t.fromKey, t.toKey))
+        .map((task): DailyItem => ({ kind: "transform", task })),
+      ...pickClozeTasks(morphable, 1, rng)
+        .filter((t) => keyOk(t.targetKey))
+        .map((task): DailyItem => ({ kind: "cloze", task })),
     ],
     rng,
   ).slice(0, DAILY_GRAMMAR_CAP);
