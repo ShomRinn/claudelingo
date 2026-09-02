@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
+import { langProfile, type TeachingLang } from "@/lib/langs";
 import { complete } from "@/lib/llm";
 import { MAX_TOKENS, MODELS, lessonGeneratorModel } from "@/lib/config";
 import { extractJson } from "@/lib/analyze";
@@ -65,7 +66,15 @@ export async function POST(req: NextRequest) {
     .order("position");
   const priorTopics = (prior ?? []).map((c) => c.title);
 
-  const system = buildRefreshSystemPrompt();
+  const { data: programRow } = await supabase
+    .from("programs")
+    .select("lang, teaching_lang")
+    .eq("id", chapter.program_id)
+    .maybeSingle();
+  const lang = langProfile(programRow?.lang);
+  const teaching: TeachingLang = programRow?.teaching_lang === "en" ? "en" : "ru";
+
+  const system = buildRefreshSystemPrompt(lang, teaching);
   const userPrompt = buildRefreshUserPrompt({
     chapter,
     vocab: oldContent.vocab,
@@ -75,7 +84,7 @@ export async function POST(req: NextRequest) {
 
   async function generateExercises(validationErrors?: string[]): Promise<ExercisesOnly> {
     const base = validationErrors?.length
-      ? `${userPrompt}\n\nПредыдущий набор содержал ошибки в литовском:\n- ${validationErrors.join("\n- ")}\nСоставь набор заново без этих ошибок.`
+      ? `${userPrompt}\n\nПредыдущий набор содержал языковые ошибки:\n- ${validationErrors.join("\n- ")}\nСоставь набор заново без этих ошибок.`
       : userPrompt;
     let lastError = "";
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -103,7 +112,7 @@ export async function POST(req: NextRequest) {
     for (let attempt = 0; attempt < 2; attempt++) {
       const raw = await complete({
         model: MODELS.validator,
-        system: buildValidatorSystemPrompt(),
+        system: buildValidatorSystemPrompt(lang, teaching),
         // теория и пройденные темы — чтобы валидатор ловил конструкции вне программы
         messages: [
           {

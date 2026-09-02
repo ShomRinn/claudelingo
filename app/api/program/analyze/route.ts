@@ -4,6 +4,7 @@ import { deleteObjects, downloadObject, listObjects } from "@/lib/storage";
 import { extractText } from "@/lib/pdf";
 import { complete } from "@/lib/llm";
 import { MAX_TOKENS, MODELS } from "@/lib/config";
+import { langProfile } from "@/lib/langs";
 import {
   analyzeOutSchema,
   buildAnalyzeSystemPrompt,
@@ -72,11 +73,18 @@ export async function POST(req: NextRequest) {
     .order("position");
   const existing = (existingRaw ?? []) as DbChapter[];
 
-  const system = buildAnalyzeSystemPrompt();
+  const { data: program } = await supabase
+    .from("programs")
+    .select("lang, teaching_lang")
+    .eq("id", book.program_id)
+    .maybeSingle();
+  const system = buildAnalyzeSystemPrompt(
+    langProfile(program?.lang),
+    program?.teaching_lang === "en" ? "en" : "ru",
+  );
   const userPrompt = buildAnalyzeUserPrompt({
     existing,
     bookTitle: book.title,
-    bookLang: book.lang as "ru" | "lt",
     part,
     parts,
   });

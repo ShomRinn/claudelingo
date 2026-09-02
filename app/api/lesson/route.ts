@@ -3,8 +3,9 @@ import { after } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { pregenerateLessonAudio } from "@/lib/tts";
 import { complete } from "@/lib/llm";
-import { MAX_TOKENS, MODELS, lessonGeneratorModel } from "@/lib/config";
+import { MAX_TOKENS, MODELS, lessonGeneratorModel, ttsVoiceForLang } from "@/lib/config";
 import { extractJson } from "@/lib/analyze";
+import { langProfile, type LangProfile, type TeachingLang } from "@/lib/langs";
 import {
   buildLessonSystemPrompt,
   buildLessonUserPrompt,
@@ -24,11 +25,13 @@ export const maxDuration = 300;
 async function generateLesson(
   chapter: LessonChapter,
   priorTopics: string[],
+  lang: LangProfile,
+  teaching: TeachingLang,
   validationErrors?: string[],
 ): Promise<LessonContent> {
-  const system = buildLessonSystemPrompt();
+  const system = buildLessonSystemPrompt(lang, teaching);
   const base = validationErrors?.length
-    ? `${buildLessonUserPrompt(chapter, priorTopics)}\n\nПредыдущая версия урока содержала ошибки в литовском языке:\n- ${validationErrors.join("\n- ")}\nСоставь урок заново без этих ошибок.`
+    ? `${buildLessonUserPrompt(chapter, priorTopics)}\n\nПредыдущая версия урока содержала языковые ошибки:\n- ${validationErrors.join("\n- ")}\nСоставь урок заново без этих ошибок.`
     : buildLessonUserPrompt(chapter, priorTopics);
 
   let lastError = "";
@@ -60,8 +63,10 @@ class InvalidLessonError extends Error {}
 async function validateLesson(
   lesson: LessonContent,
   priorTopics: string[],
+  lang: LangProfile,
+  teaching: TeachingLang,
 ): Promise<ValidationResult> {
-  const system = buildValidatorSystemPrompt();
+  const system = buildValidatorSystemPrompt(lang, teaching);
   let lastError: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
     const raw = await complete({
@@ -130,12 +135,20 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  const { data: programRow } = await supabase
+    .from("programs")
+    .select("lang, teaching_lang")
+    .eq("id", chapter.program_id)
+    .maybeSingle();
+  const lang = langProfile(programRow?.lang);
+  const teaching: TeachingLang = programRow?.teaching_lang === "en" ? "en" : "ru";
+
   let lesson: LessonContent;
   let validated: boolean;
   try {
     const result = await runLessonPipeline({
-      generate: (errors) => generateLesson(chapter, priorTopics, errors),
-      validate: (lesson) => validateLesson(lesson, priorTopics),
+      generate: (errors) => generateLesson(chapter, priorTopics, lang, teaching, errors),
+      validate: (lesson) => validateLesson(lesson, priorTopics, lang, teaching),
     });
     lesson = result.lesson;
     validated = result.validated;
@@ -226,7 +239,12 @@ export async function POST(req: NextRequest) {
   const phrases = lesson.exercises
     .filter((e) => e.type === "assemble")
     .map((e) => e.lt);
-  after(() => pregenerateLessonAudio(lemmas, phrases));
+  after(() =>
+    pregenerateLessonAudio(lemmas, phrases, {
+      programId: chapter.program_id,
+      ...ttsVoiceForLang(programRow?.lang),
+    }),
+  );
 
   return NextResponse.json({ lesson, validated, cached: false, chapter: chapterInfo });
 }

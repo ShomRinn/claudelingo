@@ -2,26 +2,28 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { activeProgramId } from "@/lib/activeProgram";
 import { createSignedUploadUrl } from "@/lib/storage";
+import { PROJECT_LANGS } from "@/lib/langs";
 
 export async function POST(req: NextRequest) {
   let fileName = "";
-  let lang = "";
   let newProject = false;
   let projectTitle = "";
+  let targetLang = "lt";
+  let teachingLang: "ru" | "en" = "ru";
+  let intoProgramId = 0;
   try {
     const body = await req.json();
     fileName = typeof body?.fileName === "string" ? body.fileName.trim() : "";
-    lang = body?.lang === "lt" ? "lt" : body?.lang === "ru" ? "ru" : "";
     newProject = body?.newProject === true;
     projectTitle = typeof body?.projectTitle === "string" ? body.projectTitle.trim() : "";
+    if (PROJECT_LANGS.includes(body?.targetLang)) targetLang = body.targetLang;
+    if (body?.teachingLang === "en") teachingLang = "en";
+    intoProgramId = Number(body?.programId) || 0;
   } catch {
     // невалидный JSON — отдадим 400 ниже
   }
-  if (!fileName || !lang) {
-    return NextResponse.json(
-      { error: "Нужны fileName и lang ('ru' | 'lt')" },
-      { status: 400 },
-    );
+  if (!fileName) {
+    return NextResponse.json({ error: "Нужен fileName" }, { status: 400 });
   }
   if (!fileName.toLowerCase().endsWith(".pdf")) {
     return NextResponse.json({ error: "Принимаются только PDF" }, { status: 400 });
@@ -29,17 +31,22 @@ export async function POST(req: NextRequest) {
 
   const supabase = getSupabase();
 
-  // Книга либо вливается в активный проект, либо открывает новый
+  // Книга вливается в указанный/активный проект либо открывает новый
   let program: { id: number } | null = null;
   if (!newProject) {
-    const id = await activeProgramId(supabase);
+    const id = intoProgramId || (await activeProgramId(supabase));
     if (id) program = { id };
   }
   if (!program) {
     const title = projectTitle || fileName.replace(/\.pdf$/i, "");
     const { data, error } = await supabase
       .from("programs")
-      .insert({ title, source_name: fileName })
+      .insert({
+        title,
+        source_name: fileName,
+        lang: targetLang,
+        teaching_lang: teachingLang,
+      })
       .select("id")
       .single();
     if (error) {
@@ -55,7 +62,7 @@ export async function POST(req: NextRequest) {
       program_id: program.id,
       title: fileName.replace(/\.pdf$/i, ""),
       source_name: fileName,
-      lang,
+      lang: "auto",
     })
     .select("id")
     .single();

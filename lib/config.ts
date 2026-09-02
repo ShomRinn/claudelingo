@@ -22,6 +22,21 @@ export const TTS_MODEL = "eleven_v3";
 /** Второй голос для диалогов (Sarah) — собеседница George из env. */
 export const TTS_VOICE_B = "EXAVITQu4vr4xnSDxMaL";
 
+/**
+ * Голос не-литовских проектов: premade Daniel — мультиязычный на v3
+ * (испанский проверен), доступен любому аккаунту без добавления.
+ * Литовский остаётся на кастомном голосе из env.
+ */
+export const TTS_MULTILANG_VOICE = "onwK4e9ZLuTAKqWW03F9";
+
+/** Голос и language_code озвучки по языку программы (lt — дефолт из env). */
+export function ttsVoiceForLang(
+  lang: string | null | undefined,
+): { voiceId?: string; languageCode?: string } {
+  if (!lang || lang === "lt") return {};
+  return { voiceId: TTS_MULTILANG_VOICE, languageCode: lang };
+}
+
 export const MAX_TOKENS = {
   analyze: 8000,
   /** подробная теория с разделами, таблицами и мини-проверками */

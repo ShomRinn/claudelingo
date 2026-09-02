@@ -10,13 +10,22 @@ export function speakableText(lemma: string): string {
   return lemma.replace(/\s*\/\s*/gu, ", ");
 }
 
-/** voiceId участвует в ключе, только когда голос не дефолтный. */
+/**
+ * voiceId (и язык при недефолтном голосе) участвуют в ключе, только когда
+ * заданы — существующий литовский кэш и реплики Sarah не инвалидируются.
+ */
 export function audioPath(
   prefix: "words" | "phrases",
   text: string,
   voiceId?: string,
+  languageCode?: string,
 ): string {
-  const key = voiceId ? `${voiceId}|${text}` : text;
+  const key =
+    voiceId && languageCode
+      ? `${voiceId}|${languageCode}|${text}`
+      : voiceId
+        ? `${voiceId}|${text}`
+        : text;
   return `${prefix}/${createHash("sha256").update(key).digest("hex")}.mp3`;
 }
 
@@ -44,7 +53,11 @@ function logQuotaHeaders(headers: Headers): void {
 }
 
 /** Один запрос к ElevenLabs; бросает TtsError с признаком retryable. */
-async function generateSpeech(text: string, voiceOverride?: string): Promise<Uint8Array> {
+async function generateSpeech(
+  text: string,
+  voiceOverride?: string,
+  languageCode?: string,
+): Promise<Uint8Array> {
   const apiKey = process.env.ELEVENLABS_API_KEY;
   const voiceId = voiceOverride ?? process.env.ELEVENLABS_VOICE_ID;
   if (!apiKey || !voiceId) throw new TtsError("ElevenLabs env не настроен", false);
@@ -54,7 +67,12 @@ async function generateSpeech(text: string, voiceOverride?: string): Promise<Uin
     {
       method: "POST",
       headers: { "xi-api-key": apiKey, "Content-Type": "application/json" },
-      body: JSON.stringify({ text, model_id: TTS_MODEL }),
+      body: JSON.stringify({
+        text,
+        model_id: TTS_MODEL,
+        // короткое слово мультиязычная модель может прочитать не тем языком
+        ...(languageCode ? { language_code: languageCode } : {}),
+      }),
     },
   ).catch(() => null);
   if (!res) throw new TtsError("ElevenLabs недоступен (нет ответа)", true);
@@ -103,14 +121,17 @@ export async function ensureAudioCached(
   prefix: "words" | "phrases",
   retries = 0,
   voiceId?: string,
+  languageCode?: string,
 ): Promise<{ url: string; path: string; cached: boolean }> {
-  const path = audioPath(prefix, text, voiceId);
+  const path = audioPath(prefix, text, voiceId, languageCode);
   const url = publicUrl(AUDIO_BUCKET, path);
   if (await publicObjectExists(AUDIO_BUCKET, path)) {
     return { url, path, cached: true };
   }
 
-  const audio = await withTtsRetries(() => generateSpeech(text, voiceId), { retries });
+  const audio = await withTtsRetries(() => generateSpeech(text, voiceId, languageCode), {
+    retries,
+  });
   await uploadObject(path, audio, "audio/mpeg", AUDIO_BUCKET);
   return { url, path, cached: false };
 }
@@ -130,6 +151,7 @@ function sleep(ms: number): Promise<void> {
 export async function pregenerateLessonAudio(
   vocabLemmas: string[],
   phrases: string[],
+  opts: { programId?: number; voiceId?: string; languageCode?: string } = {},
 ): Promise<void> {
   const supabase = getSupabase();
   for (const lemma of vocabLemmas) {
@@ -138,18 +160,19 @@ export async function pregenerateLessonAudio(
         speakableText(lemma),
         "words",
         PREGEN_RETRIES,
+        opts.voiceId,
+        opts.languageCode,
       );
+      // леммы уникальны в рамках проекта — чужие программы не задеваем
+      let update = supabase.from("words").update({ audio_path: path }).eq("lemma", lemma);
+      if (opts.programId) update = update.eq("program_id", opts.programId);
       if (!cached) {
-        await supabase.from("words").update({ audio_path: path }).eq("lemma", lemma);
+        await update;
         console.log(`[tts-pregen] слово: ${lemma}`);
         await sleep(PREGEN_PAUSE_MS);
       } else {
         // кэш есть, но путь мог быть не записан (слово озвучивалось фразой)
-        await supabase
-          .from("words")
-          .update({ audio_path: path })
-          .eq("lemma", lemma)
-          .is("audio_path", null);
+        await update.is("audio_path", null);
       }
     } catch (e) {
       console.error(`[tts-pregen] слово «${lemma}» не озвучено:`, e);
@@ -157,7 +180,13 @@ export async function pregenerateLessonAudio(
   }
   for (const phrase of phrases) {
     try {
-      const { cached } = await ensureAudioCached(phrase, "phrases", PREGEN_RETRIES);
+      const { cached } = await ensureAudioCached(
+        phrase,
+        "phrases",
+        PREGEN_RETRIES,
+        opts.voiceId,
+        opts.languageCode,
+      );
       if (!cached) {
         console.log(`[tts-pregen] фраза: ${phrase.slice(0, 40)}`);
         await sleep(PREGEN_PAUSE_MS);

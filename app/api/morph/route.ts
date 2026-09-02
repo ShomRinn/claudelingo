@@ -3,6 +3,7 @@ import { getSupabase } from "@/lib/supabase";
 import { activeProgramId } from "@/lib/activeProgram";
 import { doneChapterIds, learnerWords } from "@/lib/learnerWords";
 import { fillWordMorphology } from "@/lib/morph/fillWord";
+import { langProfile } from "@/lib/langs";
 
 export const maxDuration = 120;
 
@@ -30,6 +31,14 @@ export async function GET(req: NextRequest) {
   }
 
   const programId = await activeProgramId(supabase);
+  const { data: programRow } = await supabase
+    .from("programs")
+    .select("lang")
+    .eq("id", programId ?? 0)
+    .maybeSingle();
+  if (!langProfile(programRow?.lang).hasMorphology) {
+    return NextResponse.json({ pending: [] });
+  }
   const { data, error } = await supabase
     .from("words")
     .select("id, lemma, chapter_id, program_id")

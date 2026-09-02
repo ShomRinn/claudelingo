@@ -11,6 +11,7 @@ import ProgramPath, {
 } from "@/components/ProgramPath";
 import Mascot from "@/components/Mascot";
 import { saveSettings } from "@/lib/clientSettings";
+import { useT } from "@/lib/i18n";
 
 type ProgramData = {
   id: number;
@@ -41,6 +42,7 @@ async function readError(res: Response): Promise<string> {
 
 export default function Home() {
   const router = useRouter();
+  const { t } = useT();
   const [program, setProgram] = useState<ProgramData | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [flow, setFlow] = useState<Flow>({ phase: "idle" });
@@ -177,7 +179,7 @@ export default function Home() {
         <header className="mb-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
           <div>
             <Link href="/" className="text-sm text-foreground/70 hover:text-foreground">
-              ← Библиотека
+              {t("common.toLibrary").replace("← ", "← ")}
             </Link>
             <h1 className="mt-2 font-heading text-3xl font-semibold">
               {program && program.chapters.length > 0 && !addingBook
@@ -207,7 +209,7 @@ export default function Home() {
                 href="/mistakes"
                 className="rounded-full bg-danger px-4 py-2 text-sm font-medium whitespace-nowrap text-white shadow-sm"
               >
-                Ошибки · {mistakeCount}
+                {t("program.mistakes")} · {mistakeCount}
               </Link>
             )}
             {dueCount > 0 && (
@@ -215,7 +217,7 @@ export default function Home() {
                 href="/vocab"
                 className="rounded-full bg-accent px-4 py-2 text-sm font-medium whitespace-nowrap text-accent-ink shadow-sm"
               >
-                Слова · {dueCount}
+                {t("program.words")} · {dueCount}
               </Link>
             )}
           </div>
@@ -227,9 +229,9 @@ export default function Home() {
               href="/daily"
               className="flex items-center justify-between gap-3 rounded-2xl bg-accent px-5 py-4 font-medium text-accent-ink shadow-sm transition-transform hover:scale-[1.01]"
             >
-              <span className="whitespace-nowrap">⚡ Тренировка дня</span>
+              <span className="whitespace-nowrap">{t("program.daily")}</span>
               <span className="hidden text-sm opacity-80 sm:inline">
-                микс повторов, ошибок и упражнений →
+                {t("program.dailyHint")}
               </span>
               <span className="text-sm opacity-80 sm:hidden">→</span>
             </Link>
@@ -239,9 +241,9 @@ export default function Home() {
                 href="/marathon"
                 className="flex items-center justify-between gap-3 rounded-2xl bg-surface px-5 py-4 font-medium shadow-sm transition-transform hover:scale-[1.01]"
               >
-                <span className="whitespace-nowrap">🔥 Марафон</span>
+                <span className="whitespace-nowrap">{t("program.marathon")}</span>
                 <span className="hidden text-sm text-foreground/70 sm:inline">
-                  бесконечная линия по пройденным темам →
+                  {t("program.marathonHint")}
                 </span>
                 <span className="text-sm text-foreground/70 sm:hidden">→</span>
               </Link>
@@ -251,9 +253,9 @@ export default function Home() {
               href="/cards"
               className="flex items-center justify-between gap-3 rounded-2xl bg-surface px-5 py-4 font-medium shadow-sm transition-transform hover:scale-[1.01]"
             >
-              <span className="whitespace-nowrap">🃏 Карточки</span>
+              <span className="whitespace-nowrap">{t("program.cards")}</span>
               <span className="hidden text-sm text-foreground/70 sm:inline">
-                колоды по темам, импорт из PDF →
+                {t("program.cardsHint")}
               </span>
               <span className="text-sm text-foreground/70 sm:hidden">→</span>
             </Link>
@@ -265,9 +267,9 @@ export default function Home() {
                   onClick={() => setTrainingsOpen((o) => !o)}
                   className="flex w-full items-center justify-between px-5 py-3.5 font-medium"
                 >
-                  <span>Тренировки</span>
+                  <span>{t("program.trainings")}</span>
                   <span className="text-sm text-foreground/70">
-                    13 режимов {trainingsOpen ? "▴" : "▾"}
+                    {t("program.modes")} {trainingsOpen ? "▴" : "▾"}
                   </span>
                 </button>
                 {trainingsOpen && (
@@ -367,7 +369,12 @@ export default function Home() {
                 : "Загрузи PDF — я разберу его на темы и построю программу занятий."}
             </p>
             <PdfDrop
-              onUploaded={(book) => void startPipeline(book)}
+              multiple
+              onUploaded={(books) =>
+                void (async () => {
+                  for (const book of books) await startPipeline(book);
+                })()
+              }
               onError={(message) => setFlow({ phase: "error", message })}
             />
             {addingBook && (
@@ -395,7 +402,7 @@ export default function Home() {
                 onClick={() => setAddingBook(true)}
                 className="rounded-lg bg-surface px-4 py-2 text-sm font-medium shadow-sm"
               >
-                + Добавить книгу
+                {t("program.addBook")}
               </button>
               <button
                 type="button"

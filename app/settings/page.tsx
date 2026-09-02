@@ -182,6 +182,18 @@ export default function SettingsPage() {
               <h2 className="font-heading text-lg font-semibold">Звук и подача</h2>
               <div className="mt-2 divide-y divide-foreground/10">
                 {row(
+                  "Язык интерфейса / Interface language",
+                  chips(
+                    settings.uiLang,
+                    [
+                      ["ru", "Русский"],
+                      ["en", "English"],
+                    ],
+                    (v) => patch({ uiLang: v }),
+                  ),
+                  "переведены главные экраны; тренировки пока по-русски",
+                )}
+                {row(
                   "Автоозвучка карточек",
                   toggle(settings.autoPlay, (v) => patch({ autoPlay: v })),
                 )}

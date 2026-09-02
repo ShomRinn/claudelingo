@@ -6,15 +6,17 @@ import Link from "next/link";
 import PdfDrop, { type UploadedBook } from "@/components/PdfDrop";
 import Mascot from "@/components/Mascot";
 import Spinner from "@/components/Spinner";
+import { LANGS, PROJECT_LANGS } from "@/lib/langs";
+import { useT } from "@/lib/i18n";
 
 type Flow =
   | { phase: "idle" }
-  | { phase: "preparing" }
-  | { phase: "analyzing"; part: number; parts: number }
+  | { phase: "preparing"; book: number; books: number }
+  | { phase: "analyzing"; book: number; books: number; part: number; parts: number }
   | {
       phase: "error";
       message: string;
-      resume?: { bookId: number; programId: number; part: number; parts?: number };
+      resume?: { books: UploadedBook[]; bookIndex: number; part: number; parts?: number };
     };
 
 async function readError(res: Response): Promise<string> {
@@ -26,10 +28,21 @@ async function readError(res: Response): Promise<string> {
   return `Сервер ответил ${res.status}`;
 }
 
-/** Новый проект: название → книга → анализ → программа готова. */
+const LANG_FLAGS: Record<string, string> = {
+  lt: "🇱🇹",
+  es: "🇪🇸",
+  en: "🇬🇧",
+  de: "🇩🇪",
+  fr: "🇫🇷",
+};
+
+/** Новый проект: язык → книги (можно несколько) → анализ → программа. */
 export default function NewProjectPage() {
   const router = useRouter();
+  const { lang: uiLang, t } = useT();
   const [title, setTitle] = useState("");
+  const [targetLang, setTargetLang] = useState("es");
+  const [teachingLang, setTeachingLang] = useState<"ru" | "en">("ru");
   const [flow, setFlow] = useState<Flow>({ phase: "idle" });
 
   const finish = useCallback(
@@ -45,85 +58,108 @@ export default function NewProjectPage() {
     [router],
   );
 
-  const analyzeFrom = useCallback(
-    async (bookId: number, programId: number, startPart: number, knownParts?: number) => {
-      let parts = knownParts ?? 0;
-      for (let part = startPart; parts === 0 || part <= parts; part++) {
-        setFlow({ phase: "analyzing", part, parts: parts || part });
-        let res: Response;
-        try {
-          res = await fetch("/api/program/analyze", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ bookId, part }),
-          });
-        } catch {
-          setFlow({
-            phase: "error",
-            message: "Обрыв сети во время анализа.",
-            resume: { bookId, programId, part, parts: parts || undefined },
-          });
-          return;
+  /** Прогнать книги по конвейеру: prepare + анализ частей, последовательно. */
+  const runPipeline = useCallback(
+    async (books: UploadedBook[], startBook: number, startPart: number, knownParts?: number) => {
+      for (let bookIndex = startBook; bookIndex < books.length; bookIndex++) {
+        const book = books[bookIndex];
+        let parts = bookIndex === startBook ? (knownParts ?? 0) : 0;
+        let firstPart = bookIndex === startBook ? startPart : 1;
+        if (parts === 0 && firstPart === 1) {
+          setFlow({ phase: "preparing", book: bookIndex + 1, books: books.length });
+          let res: Response;
+          try {
+            res = await fetch("/api/program/prepare", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ bookId: book.bookId }),
+            });
+          } catch {
+            setFlow({
+              phase: "error",
+              message: "Обрыв сети при подготовке файла.",
+              resume: { books, bookIndex, part: 1 },
+            });
+            return;
+          }
+          if (!res.ok) {
+            setFlow({
+              phase: "error",
+              message: await readError(res),
+              resume: { books, bookIndex, part: 1 },
+            });
+            return;
+          }
+          parts = (await res.json()).parts;
         }
-        if (!res.ok) {
+        for (let part = firstPart; parts === 0 || part <= parts; part++) {
           setFlow({
-            phase: "error",
-            message: await readError(res),
-            resume: { bookId, programId, part, parts: parts || undefined },
+            phase: "analyzing",
+            book: bookIndex + 1,
+            books: books.length,
+            part,
+            parts: parts || part,
           });
-          return;
+          let res: Response;
+          try {
+            res = await fetch("/api/program/analyze", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ bookId: book.bookId, part }),
+            });
+          } catch {
+            setFlow({
+              phase: "error",
+              message: "Обрыв сети во время анализа.",
+              resume: { books, bookIndex, part, parts: parts || undefined },
+            });
+            return;
+          }
+          if (!res.ok) {
+            setFlow({
+              phase: "error",
+              message: await readError(res),
+              resume: { books, bookIndex, part, parts: parts || undefined },
+            });
+            return;
+          }
+          const body = await res.json();
+          parts = body.parts;
+          if (part >= parts) break;
         }
-        const body = await res.json();
-        parts = body.parts;
-        if (part >= parts) break;
+        firstPart = 1;
       }
-      await finish(programId);
+      await finish(books[0].programId ?? 0);
     },
     [finish],
   );
 
-  const startPipeline = useCallback(
-    async (book: UploadedBook) => {
-      const programId = book.programId ?? 0;
-      setFlow({ phase: "preparing" });
-      let res: Response;
-      try {
-        res = await fetch("/api/program/prepare", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ bookId: book.bookId }),
-        });
-      } catch {
-        setFlow({ phase: "error", message: "Обрыв сети при подготовке файла." });
-        return;
-      }
-      if (!res.ok) {
-        setFlow({ phase: "error", message: await readError(res) });
-        return;
-      }
-      const { parts } = await res.json();
-      await analyzeFrom(book.bookId, programId, 1, parts);
-    },
-    [analyzeFrom],
-  );
+  const chip = (active: boolean) =>
+    `rounded-full px-3.5 py-2 text-sm font-medium transition-colors ${
+      active
+        ? "bg-accent text-accent-ink"
+        : "bg-foreground/5 text-foreground/70 hover:bg-foreground/10"
+    }`;
 
   return (
     <main className="flex flex-1 justify-center p-6">
       <div className="w-full max-w-xl">
         <Link href="/" className="text-sm text-foreground/70 hover:text-foreground">
-          ← Библиотека
+          {t("common.toLibrary")}
         </Link>
-        <h1 className="mt-2 font-heading text-3xl font-semibold">Новый проект</h1>
+        <h1 className="mt-2 font-heading text-3xl font-semibold">{t("new.title")}</h1>
 
         {flow.phase === "preparing" && (
           <div className="mt-6">
-            <Spinner text="Готовлю файл: считаю страницы и режу на части…" />
+            <Spinner
+              text={`Книга ${flow.book} из ${flow.books}: считаю страницы и режу на части…`}
+            />
           </div>
         )}
         {flow.phase === "analyzing" && (
           <div className="mt-6">
             <Spinner
-              text={`Анализирую часть ${flow.part} из ${flow.parts}… Это небыстро — можно отойти за кофе.`}
+              text={`Книга ${flow.book} из ${flow.books} · анализирую часть ${flow.part} из ${flow.parts}… Это небыстро — можно отойти за кофе.`}
             />
           </div>
         )}
@@ -136,16 +172,16 @@ export default function NewProjectPage() {
                 <button
                   type="button"
                   onClick={() =>
-                    void analyzeFrom(
-                      flow.resume!.bookId,
-                      flow.resume!.programId,
+                    void runPipeline(
+                      flow.resume!.books,
+                      flow.resume!.bookIndex,
                       flow.resume!.part,
                       flow.resume!.parts,
                     )
                   }
                   className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-accent-ink"
                 >
-                  Продолжить с части {flow.resume.part}
+                  {t("new.resume")}
                 </button>
               )}
               <button
@@ -153,7 +189,7 @@ export default function NewProjectPage() {
                 onClick={() => setFlow({ phase: "idle" })}
                 className="rounded-lg px-4 py-2 text-sm text-foreground/70"
               >
-                Закрыть
+                {t("new.close")}
               </button>
             </div>
           </div>
@@ -164,25 +200,62 @@ export default function NewProjectPage() {
             <div className="mb-4 flex justify-center">
               <Mascot mood="idle" size={110} />
             </div>
-            <label className="mb-4 block">
+
+            <p className="text-sm text-foreground/70">{t("new.whichLang")}</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {PROJECT_LANGS.map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setTargetLang(code)}
+                  className={chip(targetLang === code)}
+                >
+                  {LANG_FLAGS[code]} {uiLang === "ru" ? LANGS[code].nameRu : LANGS[code].nameEn}
+                </button>
+              ))}
+            </div>
+
+            <p className="mt-4 text-sm text-foreground/70">{t("new.teaching")}</p>
+            <div className="mt-2 flex gap-1.5">
+              <button
+                type="button"
+                onClick={() => setTeachingLang("ru")}
+                className={chip(teachingLang === "ru")}
+              >
+                {t("new.teachingRu")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setTeachingLang("en")}
+                className={chip(teachingLang === "en")}
+              >
+                {t("new.teachingEn")}
+              </button>
+            </div>
+
+            <label className="mt-4 block">
               <span className="text-sm text-foreground/70">
-                Название проекта (можно оставить пустым — возьму из файла)
+                {t("new.projectTitle")}
               </span>
               <input
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="Испанский с нуля…"
+                placeholder={t("new.titlePlaceholder")}
                 className="mt-1 w-full rounded-lg border border-foreground/15 bg-background px-4 py-3 outline-none focus:border-accent"
               />
             </label>
-            <p className="mb-4 text-sm text-foreground/70">
-              Загрузи PDF учебника — я разберу его на темы и построю программу занятий.
+
+            <p className="mt-4 mb-3 text-sm text-foreground/70">
+              {t("new.uploadHint")}
             </p>
             <PdfDrop
               newProject
+              multiple
               projectTitle={title.trim() || undefined}
-              onUploaded={(book) => void startPipeline(book)}
+              targetLang={targetLang}
+              teachingLang={teachingLang}
+              onUploaded={(books) => void runPipeline(books, 0, 1)}
               onError={(message) => setFlow({ phase: "error", message })}
             />
           </div>
