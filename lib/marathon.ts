@@ -36,6 +36,11 @@ export type MarathonTask =
   | { type: "lesson-assemble"; exercise: Extract<LessonPoolExercise, { type: "assemble" }> }
   | { type: "match"; pairs: MatchPair[] };
 
+/** Ключ урочного упражнения — для правила «не то же самое подряд». */
+export function lessonKey(e: LessonPoolExercise): string {
+  return e.type === "choice" ? `c:${e.question}` : `a:${e.lt}`;
+}
+
 /** «Собери пары» — каждые MATCH_EVERY шагов. */
 export const MATCH_EVERY = 7;
 
@@ -60,6 +65,8 @@ export function nextMarathonTask(args: {
   coveredKeys?: string[];
   /** упражнения уроков пройденных глав (конструкции и фразы) */
   lessonExercises?: LessonPoolExercise[];
+  /** ключ прошлого урочного упражнения — то же подряд не выдаём */
+  lastLessonKey?: string | null;
   rng?: () => number;
 }): MarathonTask | null {
   const rng = args.rng ?? Math.random;
@@ -124,8 +131,11 @@ export function nextMarathonTask(args: {
     return t && keyOk(t.targetKey) ? { type: "grammar-cloze", task: t } : null;
   }, 1);
 
-  // конструкции и фразы из уроков — заметная доля марафона
-  const lessonPool = args.lessonExercises ?? [];
+  // конструкции и фразы из уроков — заметная доля марафона;
+  // одно и то же упражнение два шага подряд не показываем
+  const lessonPool = (args.lessonExercises ?? []).filter(
+    (e) => lessonKey(e) !== args.lastLessonKey,
+  );
   if (lessonPool.length > 0) {
     push(() => {
       const exercise = lessonPool[Math.floor(rng() * lessonPool.length)];

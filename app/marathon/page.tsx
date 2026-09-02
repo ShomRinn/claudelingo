@@ -17,6 +17,7 @@ import { checkLtAnswer, checkRuAnswer } from "@/lib/typedReview";
 import { recordingSupported } from "@/lib/speech";
 import { preloadSuccessSound } from "@/lib/sound";
 import {
+  lessonKey,
   nextMarathonTask,
   type MarathonTask,
   type MarathonWord,
@@ -141,12 +142,17 @@ export default function MarathonPage() {
     const wordId =
       task && "word" in task ? task.word.id : null;
     lastWordRef.current = wordId;
+    const lastLessonKey =
+      task && (task.type === "lesson-choice" || task.type === "lesson-assemble")
+        ? lessonKey(task.exercise)
+        : null;
     setTask(
       nextMarathonTask({
         words: state.words,
         ruPool: state.ruPool,
         coveredKeys: state.coveredKeys,
         lessonExercises: state.lessonExercises,
+        lastLessonKey,
         speech: recordingSupported(),
         lastWordId: wordId,
         step,
