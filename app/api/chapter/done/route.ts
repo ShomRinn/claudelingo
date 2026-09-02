@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { audioPath, ensureAudioCached, speakableText } from "@/lib/tts";
 import { fillWordMorphology } from "@/lib/morph/fillWord";
+import { mineChapterVocab } from "@/lib/vocabMine";
 import { ttsVoiceForLang } from "@/lib/config";
 import { langProfile } from "@/lib/langs";
 
@@ -35,6 +36,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `Глава ${chapterId} не найдена` }, { status: 404 });
   }
 
+  // сначала дожимаем лексику из теории урока (приветствия, местоимения,
+  // вопросительные слова, фразы) — она тоже пойдёт в словарь и получит
+  // ниже озвучку и формы; сбой экстракции главе пройденной быть не мешает
+  try {
+    await mineChapterVocab(supabase, chapterId);
+  } catch (e) {
+    console.error("[api/chapter/done] экстракция лексики:", e instanceof Error ? e.message : e);
+  }
+
   // слова пройденной главы сразу получают озвучку (диктанты со звуком)
   // и формы склонения/спряжения (дриллы на окончания в тренировках);
   // сбой любого из этапов главе пройденной быть не мешает
@@ -48,17 +58,23 @@ export async function POST(req: NextRequest) {
   const list = words ?? [];
   const voice = ttsVoiceForLang(program?.lang);
 
+  // последовательно с ретраем: параллельный залп по 30+ слов бьётся об
+  // лимиты ElevenLabs и оставляет половину слов без озвучки
   const audioTargets = list.filter((w) => !w.audio_path);
-  const audioResults = await Promise.allSettled(
-    audioTargets.map(async (w) => {
+  let audioOkCount = 0;
+  for (const w of audioTargets) {
+    try {
       const text = speakableText(w.lemma);
-      await ensureAudioCached(text, "words", 0, voice.voiceId, voice.languageCode);
+      await ensureAudioCached(text, "words", 1, voice.voiceId, voice.languageCode);
       await supabase
         .from("words")
         .update({ audio_path: audioPath("words", text, voice.voiceId, voice.languageCode) })
         .eq("id", w.id);
-    }),
-  );
+      audioOkCount++;
+    } catch (e) {
+      console.error(`[api/chapter/done] озвучка «${w.lemma}»:`, e instanceof Error ? e.message : e);
+    }
+  }
 
   // падежные формы — литовская механика; другим языкам дриллы не строим
   const morphTargets = langProfile(program?.lang).hasMorphology
@@ -69,7 +85,7 @@ export async function POST(req: NextRequest) {
   );
 
   if (audioTargets.length > 0 || morphTargets.length > 0) {
-    const audioOk = audioResults.filter((r) => r.status === "fulfilled").length;
+    const audioOk = audioOkCount;
     const morphOk = morphResults.filter(
       (r) => r.status === "fulfilled" && r.value.status !== "rejected",
     ).length;
