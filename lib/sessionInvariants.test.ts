@@ -39,7 +39,11 @@ function word(id: number): DailyWord & MarathonWord {
   };
 }
 
-const WORDS = Array.from({ length: 14 }, (_, i) => word(i + 1));
+const WORDS = [
+  ...Array.from({ length: 14 }, (_, i) => word(i + 1)),
+  // фразовая лемма: допустима в переводах/диктантах, но не в сборке по буквам
+  { ...word(15), lemma: "Labas rytas", ru: "доброе утро" },
+];
 
 const LESSONS: LessonPoolExercise[] = [
   { type: "choice", question: "Kas čia?", options: ["a", "b", "c", "d"], correct: 2 },
@@ -83,6 +87,10 @@ function checkItem(item: DailyItem) {
       break;
     case "word":
       expect(item.show.word.lemma.length).toBeGreaterThan(0);
+      break;
+    case "assemble-word":
+      // фраза с пробелом дала бы невидимую плитку-пробел
+      expect(item.word.lemma.split("/")[0].trim()).not.toContain(" ");
       break;
     case "match":
       expect(item.pairs.length).toBe(5);
@@ -157,6 +165,9 @@ describe("инварианты сборки сессий", () => {
         expect(task.choice.options[task.choice.correct]).toBe(task.word.ru);
       }
       if (task.type === "dictation") expect(task.word.audioUrl).toBeTruthy();
+      if (task.type === "assemble") {
+        expect(task.word.lemma.split("/")[0].trim()).not.toContain(" ");
+      }
       if (task.type === "speak") expect(step % 2 === 0).toBe(true); // только при поддержке речи
     }
   });

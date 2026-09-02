@@ -112,9 +112,14 @@ export function buildDailySession(args: {
   const matchItems: DailyItem[] =
     matchPairs.length === MATCH_PAIRS ? [{ kind: "match", pairs: matchPairs }] : [];
 
-  // сборка слова по буквам и произношение — по не самым коротким словам
+  // сборка слова по буквам и произношение — по не самым коротким
+  // ОДНОСЛОВНЫМ леммам: фраза («Labas rytas») дала бы невидимую
+  // плитку-пробел в сборке
   const richWords = shuffle(
-    args.dueWords.filter((w) => w.lemma.split("/")[0].trim().length >= 4),
+    args.dueWords.filter((w) => {
+      const target = w.lemma.split("/")[0].trim();
+      return target.length >= 4 && !target.includes(" ");
+    }),
     rng,
   );
   const assembleItems: DailyItem[] = richWords

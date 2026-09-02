@@ -100,7 +100,11 @@ export function nextMarathonTask(args: {
   push(() => ({ type: "typed-ru-lt", word: w }), 2);
   push(() => ({ type: "typed-lt-ru", word: w }), 1);
   push(() => (w.audioUrl ? { type: "dictation", word: w } : null), 1);
-  push(() => (target.length >= 4 ? { type: "assemble", word: w } : null), 1);
+  // сборка по буквам — только однословные леммы (фраза дала бы плитку-пробел)
+  push(
+    () => (target.length >= 4 && !target.includes(" ") ? { type: "assemble", word: w } : null),
+    1,
+  );
   if (args.speech) push(() => ({ type: "speak", word: w }), 1);
   push(() => {
     const split = w.example ? splitExample(w.example) : null;
