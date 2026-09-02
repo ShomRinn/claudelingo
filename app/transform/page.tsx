@@ -125,8 +125,7 @@ export default function TransformPage() {
             </div>
             <p className="mt-4 font-heading text-2xl font-semibold">Пока не из чего собрать</p>
             <p className="mt-2 text-sm text-foreground/70">
-              Нужны существительные, у которых заполнены все формы. Зайди в «Слова» и
-              нажми «Заполнить формы».
+              Задания появятся, когда в программе будут пройдены нужные падежи и формы — пройди следующие главы и возвращайся.
             </p>
             <Link
               href="/vocab"

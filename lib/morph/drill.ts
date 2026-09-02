@@ -1,4 +1,5 @@
 import { checkTyped, type TypedVerdict } from "../answer";
+import { isFormKeyCovered } from "./covered";
 import { isCompleteNounParadigm, CASE_LABELS, type CaseKey } from "./types";
 import type { FormWord } from "./generate";
 
@@ -59,11 +60,17 @@ export function buildDrillSeries(
   words: FormWord[],
   length = 8,
   rng: () => number = Math.random,
+  /** пройденные грамматические ключи; null/undefined — без фильтра */
+  covered?: Set<string> | null,
 ): DrillSeries | null {
   const nouns = words.filter((w) => w.morphology && isCompleteNounParadigm(w.morphology));
   if (nouns.length < DRILL_MIN) return null;
 
-  const template = DRILL_TEMPLATES[Math.floor(rng() * DRILL_TEMPLATES.length)];
+  const templates = covered
+    ? DRILL_TEMPLATES.filter((t) => isFormKeyCovered(`vns_${t.caseKey}`, covered))
+    : DRILL_TEMPLATES;
+  if (templates.length === 0) return null;
+  const template = templates[Math.floor(rng() * templates.length)];
   const want = Math.max(DRILL_MIN, Math.min(length, DRILL_MAX, nouns.length));
 
   // Fisher–Yates по копии и первые want слов
@@ -72,8 +79,9 @@ export function buildDrillSeries(
     const j = Math.floor(rng() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
+  const dgsOk = !covered || isFormKeyCovered(`dgs_${template.caseKey}`, covered);
   const items = pool.slice(0, want).map((word) => {
-    const plural = rng() < 0.35;
+    const plural = dgsOk && rng() < 0.35;
     const targetKey = `${plural ? "dgs" : "vns"}_${template.caseKey}`;
     const m = word.morphology!;
     return {

@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { activeProgramId } from "@/lib/activeProgram";
 import { doneChapterIds, learnerWords } from "@/lib/learnerWords";
+import { programCoveredKeys } from "@/lib/coverage";
+import { isFormKeyCovered } from "@/lib/morph/covered";
 import { pickClozeTasks } from "@/lib/morph/cloze";
 import type { FormWord } from "@/lib/morph/generate";
 import { interleaveByCase } from "@/lib/morph/targeted";
@@ -20,11 +22,11 @@ export async function GET(req: NextRequest) {
     console.error("[api/exercise/cloze]", error.message);
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
+  const covered = new Set(await programCoveredKeys(supabase, programId));
+  const tasks = pickClozeTasks(
+    learnerWords(data ?? [], await doneChapterIds(supabase, programId), programId) as unknown as FormWord[],
+    count,
+  ).filter((t) => isFormKeyCovered(t.targetKey, covered));
   // interleaving: падежи конструкций чередуются, а не идут блоками
-  return NextResponse.json({
-    tasks: interleaveByCase(
-      pickClozeTasks(learnerWords(data ?? [], await doneChapterIds(supabase, programId), programId) as unknown as FormWord[], count),
-      (t) => t.template.caseKey,
-    ),
-  });
+  return NextResponse.json({ tasks: interleaveByCase(tasks, (t) => t.template.caseKey) });
 }

@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { activeProgramId } from "@/lib/activeProgram";
 import { doneChapterIds, learnerWords } from "@/lib/learnerWords";
+import { programCoveredKeys } from "@/lib/coverage";
+import { isFormKeyCovered } from "@/lib/morph/covered";
 import { pickFormExercises, type FormWord } from "@/lib/morph/generate";
 import { caseOf, interleaveByCase } from "@/lib/morph/targeted";
 
@@ -25,6 +27,7 @@ export async function GET(req: NextRequest) {
 
   // только слова пройденных глав и импортированных колод
   const done = await doneChapterIds(supabase, programId);
+  const covered = new Set(await programCoveredKeys(supabase, programId));
   const words = learnerWords(data ?? [], done, programId) as unknown as (FormWord & { state: string })[];
   const started = words.filter((w) => w.state !== "new");
   // добор новыми — из последних добавленных (свежие главы в приоритете)
@@ -43,8 +46,10 @@ export async function GET(req: NextRequest) {
     ];
   }
 
+  // формы вне пройденной грамматики не спрашиваем
+  const allowed = exercises.filter((e) => isFormKeyCovered(e.targetKey, covered));
   // interleaving: клетки разных падежей чередуются, а не идут блоками
   return NextResponse.json({
-    exercises: interleaveByCase(exercises, (e) => caseOf(e.targetKey)),
+    exercises: interleaveByCase(allowed, (e) => caseOf(e.targetKey)),
   });
 }

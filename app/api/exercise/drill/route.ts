@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { activeProgramId } from "@/lib/activeProgram";
 import { doneChapterIds, learnerWords } from "@/lib/learnerWords";
+import { programCoveredKeys } from "@/lib/coverage";
 import { buildDrillSeries } from "@/lib/morph/drill";
 import type { FormWord } from "@/lib/morph/generate";
 
@@ -22,6 +23,12 @@ export async function GET(req: NextRequest) {
 
   // только слова пройденных глав и импортированных колод
   const done = await doneChapterIds(supabase, programId);
-  const series = buildDrillSeries(learnerWords(data ?? [], done, programId) as unknown as FormWord[], length);
+  const covered = new Set(await programCoveredKeys(supabase, programId));
+  const series = buildDrillSeries(
+    learnerWords(data ?? [], done, programId) as unknown as FormWord[],
+    length,
+    Math.random,
+    covered,
+  );
   return NextResponse.json({ series });
 }
