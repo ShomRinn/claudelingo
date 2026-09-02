@@ -27,7 +27,12 @@ import {
   type ClientSettings,
 } from "@/lib/clientSettings";
 import { loadStrictMode, saveStrictMode } from "@/lib/strictMode";
-import { SessionArrows, SessionBanners, StrictToggle } from "@/components/SessionNav";
+import {
+  SessionArrows,
+  SessionBanners,
+  StrictToggle,
+  type StrictBlock,
+} from "@/components/SessionNav";
 import { buildTranslationChoice } from "@/lib/choiceOptions";
 import { DAILY_KEY, parseSavedDaily, serializeDaily } from "@/lib/dailySession";
 import { playSample, preloadSuccessSound } from "@/lib/sound";
@@ -47,7 +52,7 @@ export default function DailyPage() {
   const [attempt, setAttempt] = useState(0);
   const [results, setResults] = useState<("c" | "w" | null)[]>([]);
   const [strict, setStrict] = useState(false);
-  const [strictBlocked, setStrictBlocked] = useState(false);
+  const [strictBlocked, setStrictBlocked] = useState<StrictBlock>(false);
   const [correctCount, setCorrectCount] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const busyRef = useRef(false);
@@ -182,7 +187,7 @@ export default function DailyPage() {
     [state],
   );
 
-  function advance(ok: boolean | null) {
+  function advance(ok: boolean | null, exact: boolean = ok === true) {
     setStrictBlocked(false);
     let nextResults = results;
     let nextCorrect = correctCount;
@@ -195,9 +200,11 @@ export default function DailyPage() {
       nextResults[viewIndex] = ok === false ? "w" : "c";
       setResults(nextResults);
     }
-    if (strict && ok === false) {
+    // строгий режим: и неверный, и «почти» (опечатка/диакритика) —
+    // перепиши точно; счёт и интервалы уже зафиксированы первой попыткой
+    if (strict && ok !== null && !exact) {
       setAttempt((n) => n + 1);
-      setStrictBlocked(true);
+      setStrictBlocked(ok === false ? "wrong" : "close");
       setRevealed(false);
       busyRef.current = false;
       persistDaily(index, nextResults, nextCorrect);
@@ -233,7 +240,12 @@ export default function DailyPage() {
   }
 
   /** Финальный показ слова → FSRS (только первая попытка, повторы — без записи). */
-  async function submitWordRating(word: DailyWord, final: boolean, rating: SrsRating) {
+  async function submitWordRating(
+    word: DailyWord,
+    final: boolean,
+    rating: SrsRating,
+    exact: boolean = rating === "good" || rating === "easy",
+  ) {
     if (busyRef.current) return;
     busyRef.current = true;
     if (final && firstAttempt) {
@@ -253,10 +265,10 @@ export default function DailyPage() {
       history[word.id] = item.show.schedMode;
       saveModeHistory(history);
     }
-    advance(rating !== "again");
+    advance(rating !== "again", exact);
   }
 
-  async function resolveMistake(mistake: MistakeLike, ok: boolean) {
+  async function resolveMistake(mistake: MistakeLike, ok: boolean, exact: boolean = ok) {
     if (busyRef.current) return;
     busyRef.current = true;
     if (ok && firstAttempt) {
@@ -266,7 +278,7 @@ export default function DailyPage() {
         body: JSON.stringify({ id: mistake.id }),
       }).catch(() => null);
     }
-    advance(ok);
+    advance(ok, exact);
   }
 
   function grammarWrong(payload: Record<string, unknown>, wordId: number | null) {
@@ -339,7 +351,7 @@ export default function DailyPage() {
               check={(input) => checkRuAnswer(input, w.ru)}
               correctDisplay={w.ru}
               note={exampleNote(w)}
-              onNext={(v) => void submitWordRating(w, show.final, verdictToRating(v))}
+              onNext={(v) => void submitWordRating(w, show.final, verdictToRating(v), v === "correct")}
             />
           );
         }
@@ -352,7 +364,7 @@ export default function DailyPage() {
               check={(input) => checkLtAnswer(input, w.lemma, { dictionary })}
               correctDisplay={w.lemma}
               note={exampleNote(w)}
-              onNext={(v) => void submitWordRating(w, show.final, verdictToRating(v))}
+              onNext={(v) => void submitWordRating(w, show.final, verdictToRating(v), v === "correct")}
             />
           );
         }
@@ -366,7 +378,7 @@ export default function DailyPage() {
             check={(input) => checkLtAnswer(input, w.lemma, { dictionary })}
             correctDisplay={`${w.lemma} — ${w.ru}`}
             note={exampleNote(w)}
-            onNext={(v) => void submitWordRating(w, show.final, verdictToRating(v))}
+            onNext={(v) => void submitWordRating(w, show.final, verdictToRating(v), v === "correct")}
           />
         );
       }
@@ -424,7 +436,7 @@ export default function DailyPage() {
                 form: expected,
                 hint: p.question,
               }}
-              onNext={(v) => void resolveMistake(m, v !== "wrong")}
+              onNext={(v) => void resolveMistake(m, v !== "wrong", v === "correct")}
             />
           );
         }
@@ -438,7 +450,7 @@ export default function DailyPage() {
               placeholder="žodis…"
               check={(input) => checkLtAnswer(input, lemma, { dictionary })}
               correctDisplay={lemma}
-              onNext={(v) => void resolveMistake(m, v !== "wrong")}
+              onNext={(v) => void resolveMistake(m, v !== "wrong", v === "correct")}
             />
           );
         }
@@ -539,7 +551,7 @@ export default function DailyPage() {
                   current.exercise.wordId,
                 );
               }
-              advance(v !== "wrong");
+              advance(v !== "wrong", v === "correct");
             }}
           />
         );
@@ -571,7 +583,7 @@ export default function DailyPage() {
                   current.task.wordId,
                 );
               }
-              advance(v !== "wrong");
+              advance(v !== "wrong", v === "correct");
             }}
           />
         );
@@ -609,14 +621,13 @@ export default function DailyPage() {
                   current.task.wordId,
                 );
               }
-              advance(v !== "wrong");
+              advance(v !== "wrong", v === "correct");
             }}
           />
         );
       case "match":
         return (
           <div>
-            <p className="mb-3 text-center text-sm text-foreground/70">Собери пары</p>
             <MatchGame pairs={current.pairs} onDone={() => advance(true)} />
           </div>
         );

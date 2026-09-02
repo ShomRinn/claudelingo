@@ -43,7 +43,12 @@ import {
 import { loadStrictMode, saveStrictMode } from "@/lib/strictMode";
 import { loadSettings, saveSettings } from "@/lib/clientSettings";
 import { preloadSuccessSound } from "@/lib/sound";
-import { SessionArrows, SessionBanners, StrictToggle } from "@/components/SessionNav";
+import {
+  SessionArrows,
+  SessionBanners,
+  StrictToggle,
+  type StrictBlock,
+} from "@/components/SessionNav";
 import { checkLtAnswer, checkRuAnswer } from "@/lib/typedReview";
 import { checkTyped } from "@/lib/answer";
 import { checkEnding } from "@/lib/morph/ending";
@@ -75,7 +80,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
   const [attempt, setAttempt] = useState(0);
   const [results, setResults] = useState<("c" | "w" | null)[]>([]);
   const [strict, setStrict] = useState(false);
-  const [strictBlocked, setStrictBlocked] = useState(false);
+  const [strictBlocked, setStrictBlocked] = useState<StrictBlock>(false);
   const [correctCount, setCorrectCount] = useState(0);
   const [successSound, setSuccessSound] = useState(true);
 
@@ -302,7 +307,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
     }).catch(() => null);
   }
 
-  function finishExercise(wasCorrect: boolean) {
+  function finishExercise(wasCorrect: boolean, exact: boolean = wasCorrect) {
     setStrictBlocked(false);
     const firstAttempt = viewIndex >= results.length || results[viewIndex] == null;
     let nextCorrect = correctCount;
@@ -316,10 +321,11 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
       nextResults[viewIndex] = wasCorrect ? "c" : "w";
       setResults(nextResults);
     }
-    if (strict && !wasCorrect) {
-      // строгий режим: остаёмся на задании, карточка перезапускается
+    if (strict && !exact) {
+      // строгий режим: неверный и «почти» (опечатка) — остаёмся на задании,
+      // карточка перезапускается; счёт уже зафиксирован первой попыткой
       setAttempt((n) => n + 1);
-      setStrictBlocked(true);
+      setStrictBlocked(wasCorrect ? "close" : "wrong");
       if (firstAttempt && practice) {
         persistPractice(practice, exerciseIndex, nextCorrect, nextResults);
       }
@@ -377,7 +383,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
             placeholder="žodis…"
             check={(input) => checkLtAnswer(input, item.word.lemma, { dictionary })}
             correctDisplay={item.word.lemma}
-            onNext={(v) => finishExercise(v !== "wrong")}
+            onNext={(v) => finishExercise(v !== "wrong", v === "correct")}
           />
         ) : (
           <InputTask
@@ -387,7 +393,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
             placeholder="перевод…"
             check={(input) => checkRuAnswer(input, item.word.ru)}
             correctDisplay={item.word.ru}
-            onNext={(v) => finishExercise(v !== "wrong")}
+            onNext={(v) => finishExercise(v !== "wrong", v === "correct")}
           />
         );
       case "dictation":
@@ -399,7 +405,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
             placeholder="ką girdi…"
             check={(input) => checkLtAnswer(input, item.word.lemma, { dictionary })}
             correctDisplay={`${item.word.lemma} — ${item.word.ru}`}
-            onNext={(v) => finishExercise(v !== "wrong")}
+            onNext={(v) => finishExercise(v !== "wrong", v === "correct")}
           />
         );
       case "word-cloze":
@@ -415,7 +421,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
             placeholder="слово…"
             check={(input) => checkTyped(input, item.item.answer, { dictionary })}
             correctDisplay={item.item.answer}
-            onNext={(v) => finishExercise(v !== "wrong")}
+            onNext={(v) => finishExercise(v !== "wrong", v === "correct")}
           />
         );
       case "form-choice":
@@ -450,7 +456,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
               form: item.exercise.stem + item.exercise.ending,
               hint: item.exercise.question,
             }}
-            onNext={(v) => finishExercise(v !== "wrong")}
+            onNext={(v) => finishExercise(v !== "wrong", v === "correct")}
           />
         );
       case "transform":
@@ -470,7 +476,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
             check={(input) => checkTransformAnswer(input, item.task)}
             correctDisplay={item.task.expected}
             why={{ lemma: item.task.lemma, form: item.task.expected, hint: item.task.toLabel }}
-            onNext={(v) => finishExercise(v !== "wrong")}
+            onNext={(v) => finishExercise(v !== "wrong", v === "correct")}
           />
         );
       case "cloze":
@@ -496,7 +502,7 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
               form: item.task.expected,
               hint: item.task.template.governor,
             }}
-            onNext={(v) => finishExercise(v !== "wrong")}
+            onNext={(v) => finishExercise(v !== "wrong", v === "correct")}
           />
         );
     }

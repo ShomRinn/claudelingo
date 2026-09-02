@@ -9,14 +9,16 @@
  */
 export type FirstResult = "c" | "w" | null;
 
+export type StrictBlock = "wrong" | "close" | false;
+
 export function SessionBanners({
   result,
   strictBlocked,
 }: {
   /** результат первой попытки просматриваемого задания (повтор) */
   result: FirstResult;
-  /** строгий режим только что не пустил дальше */
-  strictBlocked: boolean;
+  /** строгий режим только что не пустил дальше: неверно или «почти» */
+  strictBlocked: StrictBlock;
 }) {
   if (result === null && !strictBlocked) return null;
   return (
@@ -34,7 +36,9 @@ export function SessionBanners({
       )}
       {strictBlocked && (
         <p className="anim-shake mt-2 rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-xs font-medium text-danger">
-          Неверно — попробуй это задание ещё раз.
+          {strictBlocked === "close"
+            ? "Почти верно — теперь напиши точно, без опечаток."
+            : "Неверно — попробуй это задание ещё раз."}
         </p>
       )}
     </div>

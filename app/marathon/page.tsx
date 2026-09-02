@@ -317,7 +317,6 @@ export default function MarathonPage() {
       case "match":
         return (
           <div>
-            <p className="mb-3 text-center text-sm text-foreground/70">Собери пары</p>
             <MatchGame pairs={current.pairs} onDone={() => next(true)} />
           </div>
         );

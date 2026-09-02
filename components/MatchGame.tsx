@@ -82,7 +82,7 @@ export default function MatchGame({ pairs, onDone }: Props) {
     <div className="text-center">
       <div className="flex items-center justify-between">
         <p className="text-sm font-medium tracking-wide text-accent uppercase">
-          Разогрев · собери пары
+          Собери пары
         </p>
         <span className="text-sm text-foreground/70">{elapsed}с</span>
       </div>
