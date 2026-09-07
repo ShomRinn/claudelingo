@@ -15,6 +15,7 @@ import LetterAssemble from "@/components/LetterAssemble";
 import SpeakTask from "@/components/SpeakTask";
 import { recordingSupported } from "@/lib/speech";
 import { buildDailySession, type DailyItem, type DailyWord } from "@/lib/daily";
+import { scrollToTask } from "@/lib/scrollToTask";
 import { loadModeHistory, saveModeHistory } from "@/lib/modeScheduler";
 import { GRADUATION_MODES } from "@/lib/session";
 import { checkEnding } from "@/lib/morph/ending";
@@ -54,6 +55,7 @@ export default function DailyPage() {
   /** просматриваемый индекс (≤ передовой): назад = повтор без записи */
   const [viewIndex, setViewIndex] = useState(0);
   const [attempt, setAttempt] = useState(0);
+  const cardRef = useRef<HTMLDivElement>(null);
   const [results, setResults] = useState<("c" | "w" | null)[]>([]);
   const [strict, setStrict] = useState(false);
   const [strictBlocked, setStrictBlocked] = useState<StrictBlock>(false);
@@ -76,6 +78,12 @@ export default function DailyPage() {
       return next;
     });
   }
+
+  // следующее задание показываем с его начала: иначе на телефоне экран
+  // остаётся у кнопки и переход выглядит как «ничего не произошло»
+  useEffect(() => {
+    scrollToTask(cardRef.current);
+  }, [viewIndex, attempt]);
 
   const load = useCallback(async (size: number, fresh: boolean) => {
     setState({ phase: "loading" });
@@ -835,6 +843,7 @@ export default function DailyPage() {
         {item && !done && (
           <div
             key={`${viewIndex}:${attempt}`}
+            ref={cardRef}
             className="card-enter mt-4 rounded-2xl bg-surface p-6 shadow-sm"
           >
             {renderItem(item)}

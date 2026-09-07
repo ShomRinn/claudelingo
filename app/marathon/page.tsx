@@ -15,6 +15,7 @@ import { checkTransformAnswer } from "@/lib/morph/transform";
 import { checkClozeAnswer } from "@/lib/morph/cloze";
 import { checkLtAnswer, checkRuAnswer } from "@/lib/typedReview";
 import { usefulExample } from "@/lib/wordCloze";
+import { scrollToTask } from "@/lib/scrollToTask";
 import { recordingSupported } from "@/lib/speech";
 import { preloadSuccessSound } from "@/lib/sound";
 import {
@@ -54,6 +55,7 @@ export default function MarathonPage() {
   const [total, setTotal] = useState(0);
   const [correctTotal, setCorrectTotal] = useState(0);
   const lastWordRef = useRef<number | null>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // localStorage — только на клиенте
@@ -109,6 +111,11 @@ export default function MarathonPage() {
     setTask(first);
     setStep(1);
   }, []);
+
+  // новое задание показываем с его начала (см. lib/scrollToTask)
+  useEffect(() => {
+    scrollToTask(cardRef.current);
+  }, [step]);
 
   const started = useRef(false);
   useEffect(() => {
@@ -418,6 +425,7 @@ export default function MarathonPage() {
         {task && (
           <div
             key={step}
+            ref={cardRef}
             className="card-enter mt-4 rounded-2xl bg-surface p-6 shadow-sm"
           >
             {renderTask(task)}

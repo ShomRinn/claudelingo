@@ -108,6 +108,32 @@ describe("buildGraduatedQueue (шаг 50)", () => {
     }
   });
 
+  it("без повторов показы разных новых слов чередуются", () => {
+    // свежая колода: карточек на повторение нет вовсе
+    const queue = buildGraduatedQueue([], [word(1), word(2), word(3)]);
+    // подряд одно и то же слово четыре раза — это «нажимаю дальше,
+    // а слово не меняется»: между показами должно вклиниваться другое
+    let sameInARow = 1;
+    let worst = 1;
+    for (let i = 1; i < queue.length; i++) {
+      sameInARow = queue[i].word.id === queue[i - 1].word.id ? sameInARow + 1 : 1;
+      worst = Math.max(worst, sameInARow);
+    }
+    expect(worst).toBeLessThanOrEqual(2);
+    // и первым всё равно идёт знакомство с первым словом
+    expect(queue[0].mode).toBe("intro");
+    expect(queue[0].word.id).toBe(1);
+    // все показы на месте
+    expect(queue).toHaveLength(3 * SHOWS_PER_NEW_WORD);
+  });
+
+  it("повторы заполняют промежутки между показами, а не вытесняются", () => {
+    const reviews = Array.from({ length: 5 }, (_, i) => word(100 + i));
+    const queue = buildGraduatedQueue(reviews, [word(1)]);
+    expect(queue.filter((s) => s.mode === null)).toHaveLength(5);
+    expect(queue.filter((s) => s.mode !== null)).toHaveLength(SHOWS_PER_NEW_WORD);
+  });
+
   it("короткая очередь: показы клампятся в конец, но все присутствуют", () => {
     const queue = buildGraduatedQueue([], [word(1)]);
     expect(queue).toHaveLength(SHOWS_PER_NEW_WORD);

@@ -18,6 +18,7 @@ import { playCorrectSound } from "@/lib/sound";
 import { loadModeHistory, pickReviewMode, saveModeHistory, type ReviewMode } from "@/lib/modeScheduler";
 import { blankLemmaForm, splitExample, usefulExample } from "@/lib/wordCloze";
 import { orderFreshWords } from "@/lib/daily";
+import { scrollToTask } from "@/lib/scrollToTask";
 import {
   advanceSession,
   buildGraduatedQueue,
@@ -226,6 +227,11 @@ export default function VocabPage() {
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<"auto" | "flip" | "typed">("auto");
   const [answeredCount, setAnsweredCount] = useState(0);
+  // следующая карточка показывается с начала: на телефоне иначе остаёшься
+  // у кнопки и переход выглядит как «ничего не произошло»
+  useEffect(() => {
+    scrollToTask(null);
+  }, [answeredCount]);
   const [settings, setSettings] = useState<ClientSettings>(DEFAULT_SETTINGS);
 
   useEffect(() => {

@@ -100,15 +100,20 @@ export type ShowItem<T extends { id: number }> = {
   final: boolean;
 };
 
-function insertAt<T>(list: T[], index: number, item: T): T[] {
-  const i = Math.min(Math.max(index, 0), list.length);
-  return [...list.slice(0, i), item, ...list.slice(i)];
-}
+/** Через сколько позиций после предыдущего слова начинается следующее. */
+export const NEW_WORD_STAGGER = 2;
 
 /**
  * Очередь показов: повторяемые слова — по одному финальному показу,
  * новые — серия градуированных показов с нарастающими зазорами.
  * id показа = word.id * 10 + номер показа (0 — обычный).
+ *
+ * Показы раскладываются по позициям-слотам, а свободные слоты
+ * заполняются повторами. Раньше показы вставлялись в список повторов, и
+ * когда повторов не было (свежая колода, учёба по одной теме), зазоры
+ * схлопывались: все четыре показа первого слова шли подряд — «нажимаю
+ * дальше, а слово не меняется». Со слотами показы разных новых слов
+ * чередуются даже в пустой очереди.
  */
 export function buildGraduatedQueue<T extends { id: number }>(
   reviews: T[],
@@ -116,19 +121,12 @@ export function buildGraduatedQueue<T extends { id: number }>(
   gaps: readonly number[] = GRADUATION_GAPS,
   maxFresh: number = NEW_WORDS_PER_SESSION,
 ): ShowItem<T>[] {
-  let queue: ShowItem<T>[] = reviews.map((word) => ({
-    id: word.id * 10,
-    word,
-    mode: null,
-    stage: null,
-    final: true,
-  }));
-
+  const slots = new Map<number, ShowItem<T>>();
   freshWords.slice(0, maxFresh).forEach((word, wordIndex) => {
-    // первые показы новых слов распределяем по началу очереди
-    let position = Math.min(wordIndex * 2, queue.length);
+    let position = wordIndex * NEW_WORD_STAGGER;
     GRADUATION_MODES.forEach((mode, stage) => {
-      queue = insertAt(queue, position, {
+      while (slots.has(position)) position++;
+      slots.set(position, {
         id: word.id * 10 + 1 + stage,
         word,
         mode,
@@ -139,5 +137,21 @@ export function buildGraduatedQueue<T extends { id: number }>(
     });
   });
 
-  return queue;
+  const pending = reviews.map((word): ShowItem<T> => ({
+    id: word.id * 10,
+    word,
+    mode: null,
+    stage: null,
+    final: true,
+  }));
+
+  const queue: ShowItem<T>[] = [];
+  const lastSlot = slots.size === 0 ? -1 : Math.max(...slots.keys());
+  for (let position = 0; position <= lastSlot; position++) {
+    const show = slots.get(position);
+    if (show) queue.push(show);
+    else if (pending.length > 0) queue.push(pending.shift()!);
+  }
+  // повторы, не поместившиеся между показами, идут следом
+  return [...queue, ...pending];
 }
