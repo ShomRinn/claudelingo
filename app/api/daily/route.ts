@@ -5,6 +5,7 @@ import { doneChapterIds, learnerWords } from "@/lib/learnerWords";
 import { publicUrl } from "@/lib/storage";
 import { programCoveredKeys } from "@/lib/coverage";
 import { doneLessonExercises } from "@/lib/lessonPool";
+import { embeddedChapterTitle, topicOf } from "@/lib/cards";
 import type { DailyWord } from "@/lib/daily";
 
 /**
@@ -18,7 +19,7 @@ export async function GET() {
     supabase
       .from("words")
       .select(
-        "id, lemma, ru, pos, morphology, example, audio_path, state, reps, due_at, chapter_id, program_id",
+        "id, lemma, ru, pos, morphology, example, audio_path, state, reps, due_at, topic, chapter_id, program_id, chapter:chapters(title)",
       )
       .eq("program_id", programId ?? 0),
     supabase
@@ -48,6 +49,8 @@ export async function GET() {
       audioUrl: w.audio_path ? publicUrl("audio", w.audio_path) : null,
       state: w.state,
       reps: w.reps,
+      // тема нужна сборщику сессии: новые слова вводятся блоками по теме
+      topic: topicOf({ topic: w.topic, chapterTitle: embeddedChapterTitle(w.chapter) }),
     }));
 
   return NextResponse.json({

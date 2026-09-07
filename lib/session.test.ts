@@ -8,7 +8,9 @@ import {
   REQUEUE_GAP,
   buildGraduatedQueue,
   GRADUATION_GAPS,
+  GRADUATION_MODES,
   NEW_WORDS_PER_SESSION,
+  SHOWS_PER_NEW_WORD,
 } from "./session";
 
 const items = (n: number) => Array.from({ length: n }, (_, i) => ({ id: i + 1 }));
@@ -74,20 +76,22 @@ describe("session queue — relearning steps", () => {
 describe("buildGraduatedQueue (шаг 50)", () => {
   const word = (id: number) => ({ id, lemma: `w${id}` });
 
-  it("новое слово всплывает 3 раза с нарастающими зазорами и разными режимами", () => {
-    const reviews = Array.from({ length: 40 }, (_, i) => word(100 + i));
+  it("новое слово идёт серией показов с нарастающими зазорами и разными режимами", () => {
+    const reviews = Array.from({ length: 60 }, (_, i) => word(100 + i));
     const queue = buildGraduatedQueue(reviews, [word(1)]);
     const shows = queue
       .map((s, i) => ({ ...s, index: i }))
       .filter((s) => s.word.id === 1);
-    expect(shows).toHaveLength(3);
-    expect(shows.map((s) => s.mode)).toEqual(["choice", "typed", "dictation"]);
-    const gap1 = shows[1].index - shows[0].index;
-    const gap2 = shows[2].index - shows[1].index;
-    expect(gap1).toBe(GRADUATION_GAPS[0] + 1);
-    expect(gap2).toBe(GRADUATION_GAPS[1] + 1);
-    expect(gap2).toBeGreaterThan(gap1); // интервалы нарастают
-    expect(shows.map((s) => s.final)).toEqual([false, false, true]);
+    expect(shows).toHaveLength(SHOWS_PER_NEW_WORD);
+    // первым идёт знакомство: слово сначала показывают, потом спрашивают
+    expect(shows.map((s) => s.mode)).toEqual([...GRADUATION_MODES]);
+    expect(shows[0].mode).toBe("intro");
+    const gaps = shows.slice(1).map((s, i) => s.index - shows[i].index);
+    gaps.forEach((gap, i) => expect(gap).toBe(GRADUATION_GAPS[i] + 1));
+    for (let i = 1; i < gaps.length; i++) expect(gaps[i]).toBeGreaterThan(gaps[i - 1]);
+    expect(shows.map((s) => s.final)).toEqual(
+      GRADUATION_MODES.map((_, i) => i === SHOWS_PER_NEW_WORD - 1),
+    );
     // id показов уникальны
     expect(new Set(queue.map((s) => s.id)).size).toBe(queue.length);
   });
@@ -98,19 +102,19 @@ describe("buildGraduatedQueue (шаг 50)", () => {
     const first = (id: number) => queue.findIndex((s) => s.word.id === id && s.stage === 0);
     expect(first(1)).toBeLessThan(first(2));
     expect(first(2)).toBeLessThan(first(3));
-    // каждому слову — ровно три показа
+    // каждому слову — полная серия показов
     for (const id of [1, 2, 3]) {
-      expect(queue.filter((s) => s.word.id === id)).toHaveLength(3);
+      expect(queue.filter((s) => s.word.id === id)).toHaveLength(SHOWS_PER_NEW_WORD);
     }
   });
 
   it("короткая очередь: показы клампятся в конец, но все присутствуют", () => {
     const queue = buildGraduatedQueue([], [word(1)]);
-    expect(queue).toHaveLength(3);
-    expect(queue.map((s) => s.mode)).toEqual(["choice", "typed", "dictation"]);
+    expect(queue).toHaveLength(SHOWS_PER_NEW_WORD);
+    expect(queue.map((s) => s.mode)).toEqual([...GRADUATION_MODES]);
     // обычные показы совместимы с advanceSession
     const session = createSession(queue);
-    expect(currentItem(session)!.mode).toBe("choice");
+    expect(currentItem(session)!.mode).toBe("intro");
   });
 });
 
@@ -122,11 +126,11 @@ describe("порция новых слов (шаг 51)", () => {
     const queue = buildGraduatedQueue([], fresh);
     const freshIds = new Set(queue.map((s) => s.word.id));
     expect(freshIds.size).toBe(NEW_WORDS_PER_SESSION);
-    expect(queue).toHaveLength(NEW_WORDS_PER_SESSION * 3);
+    expect(queue).toHaveLength(NEW_WORDS_PER_SESSION * SHOWS_PER_NEW_WORD);
   });
 
   it("кап настраивается параметром", () => {
     const fresh = Array.from({ length: 10 }, (_, i) => word(i + 1));
-    expect(buildGraduatedQueue([], fresh, undefined, 5)).toHaveLength(15);
+    expect(buildGraduatedQueue([], fresh, undefined, 5)).toHaveLength(5 * SHOWS_PER_NEW_WORD);
   });
 });

@@ -35,12 +35,27 @@ export type WordClozeItem = {
   lemma: string;
 };
 
-/** Пример словаря «Lt sakinys. — Русский перевод.» → две половины. */
+const CYRILLIC = /[\u0400-\u04FF]/;
+
+/**
+ * Пример словаря «Lt sakinys. — Русский перевод.» → две половины.
+ * Тире может стоять и внутри самого предложения («Vilnius — senas
+ * miestas. — Вильнюс — старый город.»), поэтому при русских переводах
+ * граница ищется по последнему тире, слева от которого ещё нет
+ * кириллицы: иначе литовской частью становится одно слово «Vilnius».
+ */
 export function splitExample(example: string): { lt: string; ru: string } | null {
   const parts = example.split(/\s+—\s+/);
   if (parts.length < 2) return null;
-  const lt = parts[0].trim();
-  const ru = parts.slice(1).join(" — ").trim();
+  let boundary = 1;
+  if (CYRILLIC.test(example)) {
+    for (let i = 1; i < parts.length; i++) {
+      if (CYRILLIC.test(parts.slice(0, i).join(" — "))) break;
+      boundary = i;
+    }
+  }
+  const lt = parts.slice(0, boundary).join(" — ").trim();
+  const ru = parts.slice(boundary).join(" — ").trim();
   if (lt.length < 3 || ru.length < 2) return null;
   return { lt, ru };
 }
@@ -84,6 +99,34 @@ export function blankWord(
   const answer = token.replace(/[.,!?;:«»"()—–]/gu, "");
   tokens[best.index] = token.replace(answer, "___");
   return { sentence: tokens.join(""), answer };
+}
+
+/**
+ * Пропуск ТОЛЬКО на словарной форме слова: в примерах уроков слово
+ * часто стоит в косвенном падеже («Sesers knyga», «Šeštadienį»), и
+ * задание требовало бы формы, которую ученик ещё не проходил.
+ */
+export function blankLemmaForm(
+  sentence: string,
+  lemma: string,
+): { sentence: string; answer: string } | null {
+  // «ne — нет» примером не является: пропуск съел бы всё предложение
+  if (sentence.trim().split(/\s+/).length < 2) return null;
+  const blanked = blankWord(sentence, lemma);
+  if (!blanked) return null;
+  const variants = lemma.split("/").map((part) => normalize(part.trim()));
+  return variants.includes(normalize(blanked.answer)) ? blanked : null;
+}
+
+/**
+ * Пример годится к показу, только если это настоящая фраза, а не сама
+ * карточка («ąžuolas — дуб»): иначе он ничего не добавляет к слову.
+ */
+export function usefulExample(example: string | null | undefined): string | null {
+  if (!example) return null;
+  const split = splitExample(example);
+  if (!split) return null;
+  return split.lt.trim().split(/\s+/).length >= 2 ? example : null;
 }
 
 /**

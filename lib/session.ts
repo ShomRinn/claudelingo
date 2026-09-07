@@ -70,16 +70,21 @@ export function advanceSession<T extends { id: number }>(
 }
 
 /**
- * Градуированное повторение (шаг 50, Pimsleur): новое слово после первого
- * показа всплывает в той же сессии ещё дважды с нарастающими зазорами
- * (~1 мин, ~5 мин, ~15 мин — в позициях очереди), каждый раз другим
- * режимом: выбор перевода → ввод → диктант. В FSRS уходит только последний показ.
+ * Градуированное повторение (шаг 50, Pimsleur): новое слово сначала
+ * ПОКАЗЫВАЮТ (перевод, звучание, пример) — тестировать слово, которого
+ * ученик ни разу не видел, значит заставлять угадывать, — а дальше оно
+ * всплывает в той же сессии с нарастающими зазорами, каждый раз другим
+ * режимом: знакомство → выбор перевода → ввод → диктант.
+ * В FSRS уходит только последний показ.
  */
-export const GRADUATION_MODES = ["choice", "typed", "dictation"] as const;
+export const GRADUATION_MODES = ["intro", "choice", "typed", "dictation"] as const;
 export type GraduationMode = (typeof GRADUATION_MODES)[number];
 
 /** Зазоры между показами одного слова, в позициях очереди. */
-export const GRADUATION_GAPS = [3, 8, 15] as const;
+export const GRADUATION_GAPS = [2, 6, 12, 15] as const;
+
+/** Сколько показов занимает одно новое слово (для бюджета сессии). */
+export const SHOWS_PER_NEW_WORD = GRADUATION_MODES.length;
 
 /** Порция новых слов за сессию (шаг 51): больше — перегруз. */
 export const NEW_WORDS_PER_SESSION = 15;
@@ -102,7 +107,7 @@ function insertAt<T>(list: T[], index: number, item: T): T[] {
 
 /**
  * Очередь показов: повторяемые слова — по одному финальному показу,
- * новые — тройка градуированных показов с нарастающими зазорами.
+ * новые — серия градуированных показов с нарастающими зазорами.
  * id показа = word.id * 10 + номер показа (0 — обычный).
  */
 export function buildGraduatedQueue<T extends { id: number }>(

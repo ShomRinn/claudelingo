@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { playCorrectSound } from "@/lib/sound";
 
 export type ChoiceExerciseData = {
@@ -15,11 +15,40 @@ type Props = {
   onNext: (wasCorrect: boolean) => void;
   /** показывается после проверки при неверном ответе («Почему так?» и т.п.) */
   explain?: React.ReactNode;
+  /** озвучка слова из вопроса: кнопка есть всегда, автоплей — по настройке */
+  audioUrl?: string | null;
+  autoPlay?: boolean;
 };
 
-export default function ChoiceExercise({ exercise, onNext, explain }: Props) {
+export default function ChoiceExercise({
+  exercise,
+  onNext,
+  explain,
+  audioUrl,
+  autoPlay = false,
+}: Props) {
   const [selected, setSelected] = useState<number | null>(null);
   const [checked, setChecked] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  function playAudio() {
+    if (!audioUrl) return;
+    audioRef.current ??= new Audio(audioUrl);
+    const audio = audioRef.current;
+    // повторный клик перезапускает с начала, а не играет поверх
+    audio.pause();
+    audio.currentTime = 0;
+    audio.play().catch(() => {
+      // автоплей до первого взаимодействия заблокирован — есть кнопка
+    });
+  }
+
+  useEffect(() => {
+    if (autoPlay) playAudio();
+    return () => audioRef.current?.pause();
+    // задание монтируется один раз (key на родителе)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function optionClasses(index: number): string {
     const base =
@@ -42,7 +71,20 @@ export default function ChoiceExercise({ exercise, onNext, explain }: Props) {
 
   return (
     <div>
-      <h2 className="font-heading text-xl font-semibold">{exercise.question}</h2>
+      <div className="flex items-center justify-center gap-2">
+        <h2 className="font-heading text-xl font-semibold">{exercise.question}</h2>
+        {audioUrl && (
+          <button
+            type="button"
+            onClick={playAudio}
+            aria-label="Озвучить"
+            title="Озвучить"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-foreground/5 transition-colors hover:bg-foreground/10"
+          >
+            <span aria-hidden>🔊</span>
+          </button>
+        )}
+      </div>
       <div className="mt-4 space-y-2">
         {exercise.options.map((option, index) => (
           <button

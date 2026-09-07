@@ -4,7 +4,7 @@ import { pickFormExercises, type FormExercise, type FormWord } from "./morph/gen
 import { pickEndingExercises, type EndingExercise } from "./morph/ending";
 import { pickTransformTasks, type TransformTask } from "./morph/transform";
 import { pickClozeTasks, type ClozeTask } from "./morph/cloze";
-import { blankWord, splitExample } from "./wordCloze";
+import { blankLemmaForm, splitExample } from "./wordCloze";
 import { isFormKeyCovered } from "./morph/covered";
 import type { LessonPoolExercise } from "./lessonPool";
 
@@ -109,7 +109,7 @@ export function nextMarathonTask(args: {
   push(() => {
     const split = w.example ? splitExample(w.example) : null;
     if (!split) return null;
-    const blanked = blankWord(split.lt, w.lemma);
+    const blanked = blankLemmaForm(split.lt, w.lemma);
     return blanked
       ? { type: "word-cloze", word: w, sentence: blanked.sentence, ru: split.ru, answer: blanked.answer }
       : null;

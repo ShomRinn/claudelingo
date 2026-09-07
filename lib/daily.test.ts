@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildDailySession, weave, type DailyWord } from "./daily";
+import { GRADUATION_MODES } from "./session";
 import { NOUN_FORM_KEYS } from "./morph/types";
 import type { MistakeLike } from "./mistakeRouting";
 import { rate, newCard } from "./srs";
@@ -74,7 +75,7 @@ describe("buildDailySession", () => {
     expect(items.length).toBeLessThanOrEqual(30 + 2); // тройки округляются
   });
 
-  it("градуированные тройки новых слов сохраняют порядок режимов", () => {
+  it("серия показов нового слова сохраняет порядок режимов (знакомство первым)", () => {
     const items = buildDailySession({
       dueWords,
       mistakes: [],
@@ -90,7 +91,7 @@ describe("buildDailySession", () => {
       byWord.set(s.show.word.id, list);
     }
     for (const modes of byWord.values()) {
-      expect(modes).toEqual(["choice", "typed", "dictation"]);
+      expect(modes).toEqual([...GRADUATION_MODES]);
     }
     expect(byWord.size).toBeGreaterThan(0);
   });

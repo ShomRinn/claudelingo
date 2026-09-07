@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { blankWord, clozeFromLesson, splitExample, type LessonContentStored } from "./wordCloze";
+import {
+  blankLemmaForm,
+  blankWord,
+  clozeFromLesson,
+  splitExample,
+  usefulExample,
+  type LessonContentStored,
+} from "./wordCloze";
 import { checkTyped } from "./answer";
 
 describe("splitExample", () => {
@@ -66,5 +73,30 @@ describe("clozeFromLesson", () => {
     expect(checkTyped("kavinę", item.answer)).toBe("correct");
     expect(checkTyped("kavinęe", item.answer)).toBe("typo");
     expect(checkTyped("namas", item.answer)).toBe("wrong");
+  });
+});
+
+describe("граница примера и вырожденные примеры", () => {
+  it("тире внутри литовской фразы не обрезает предложение", () => {
+    expect(splitExample("Vilnius — senas miestas. — Вильнюс — старый город.")).toEqual({
+      lt: "Vilnius — senas miestas.",
+      ru: "Вильнюс — старый город.",
+    });
+  });
+
+  it("обычный пример разбирается как раньше", () => {
+    expect(splitExample("Čia yra duona. — Здесь хлеб.")).toEqual({
+      lt: "Čia yra duona.",
+      ru: "Здесь хлеб.",
+    });
+  });
+
+  it("сама карточка примером не считается", () => {
+    expect(usefulExample("ne — нет")).toBeNull();
+    expect(usefulExample("ąžuolas — дуб")).toBeNull();
+    expect(usefulExample("Čia yra duona. — Здесь хлеб.")).toBe("Čia yra duona. — Здесь хлеб.");
+    expect(usefulExample(null)).toBeNull();
+    // пропуск по такому «примеру» съел бы всё предложение
+    expect(blankLemmaForm("ne", "ne")).toBeNull();
   });
 });

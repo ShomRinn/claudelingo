@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import ChoiceExercise from "@/components/ChoiceExercise";
+import WordIntro from "@/components/WordIntro";
 import AssembleExercise from "@/components/AssembleExercise";
 import Confetti from "@/components/Confetti";
 import InputTask from "@/components/InputTask";
@@ -13,12 +14,14 @@ import MatchGame from "@/components/MatchGame";
 import LetterAssemble from "@/components/LetterAssemble";
 import SpeakTask from "@/components/SpeakTask";
 import { recordingSupported } from "@/lib/speech";
-import { buildDailySession, type DailyItem, type DailyWord } from "@/lib/daily";
+import { buildDailySession, isGradedItem, type DailyItem, type DailyWord } from "@/lib/daily";
 import { loadModeHistory, saveModeHistory } from "@/lib/modeScheduler";
+import { GRADUATION_MODES } from "@/lib/session";
 import { checkEnding } from "@/lib/morph/ending";
 import { checkTransformAnswer } from "@/lib/morph/transform";
 import { checkClozeAnswer } from "@/lib/morph/cloze";
 import { checkLtAnswer, checkRuAnswer, verdictToRating } from "@/lib/typedReview";
+import { blankLemmaForm, splitExample, usefulExample } from "@/lib/wordCloze";
 import type { SrsRating } from "@/lib/srs";
 import type { MistakeLike } from "@/lib/mistakeRouting";
 import {
@@ -304,10 +307,11 @@ export default function DailyPage() {
 
   /** Пояснение после ошибки в словарном задании: пример употребления. */
   function exampleNote(w: DailyWord) {
-    if (!w.example) return undefined;
+    const example = usefulExample(w.example);
+    if (!example) return undefined;
     return (
       <p className="mt-2 rounded-lg bg-foreground/5 px-3 py-2 text-left text-sm text-foreground/80">
-        {w.example}
+        {example}
       </p>
     );
   }
@@ -324,7 +328,51 @@ export default function DailyPage() {
               ? "dictation"
               : show.mode === "choice"
                 ? "choice"
-                : (show.schedMode ?? "choice");
+                : show.mode === "intro"
+                  ? "intro"
+                  : (show.schedMode ?? "choice");
+        // первое появление слова — показ, а не проверка
+        if (kind === "intro") {
+          return (
+            <div>
+              <p className="mb-3 text-center text-xs font-medium tracking-wide text-accent uppercase">
+                Новое слово · показ {(show.stage ?? 0) + 1} из {GRADUATION_MODES.length}
+              </p>
+              <WordIntro
+                lemma={w.lemma}
+                ru={w.ru}
+                example={usefulExample(w.example)}
+                audioUrl={w.audioUrl}
+                autoPlay={settings.autoPlay}
+                onNext={() => advance(null)}
+              />
+            </div>
+          );
+        }
+        // пропуск в примере: слово в живой фразе, а не в вакууме
+        if (kind === "cloze") {
+          const split = w.example ? splitExample(w.example) : null;
+          const blanked = split ? blankLemmaForm(split.lt, w.lemma) : null;
+          if (split && blanked) {
+            return (
+              <InputTask
+                header="Заполни пропуск в примере"
+                prompt={
+                  <div>
+                    <p className="font-heading text-2xl font-semibold">{blanked.sentence}</p>
+                    <p className="mt-1 text-sm text-foreground/70">{split.ru}</p>
+                  </div>
+                }
+                placeholder="слово…"
+                check={(input) => checkLtAnswer(input, blanked.answer, { dictionary })}
+                correctDisplay={blanked.answer}
+                onNext={(v) =>
+                  void submitWordRating(w, show.final, verdictToRating(v), v === "correct")
+                }
+              />
+            );
+          }
+        }
         if (kind === "choice") {
           // выбор перевода вместо самооценки; мало слов — откат к вводу
           const choice = buildTranslationChoice(w.ru, ruPool, show.id * 31 + attempt);
@@ -333,7 +381,7 @@ export default function DailyPage() {
               <div>
                 {show.mode && (
                   <p className="mb-3 text-center text-xs font-medium tracking-wide text-accent uppercase">
-                    Новое слово · показ {(show.stage ?? 0) + 1} из 3
+                    Новое слово · показ {(show.stage ?? 0) + 1} из {GRADUATION_MODES.length}
                   </p>
                 )}
                 <ChoiceExercise
@@ -342,6 +390,8 @@ export default function DailyPage() {
                     options: choice.options,
                     correct: choice.correct,
                   }}
+                  audioUrl={w.audioUrl}
+                  autoPlay={settings.autoPlay}
                   onNext={(ok) => void submitWordRating(w, show.final, ok ? "good" : "again")}
                   explain={exampleNote(w)}
                 />
@@ -354,7 +404,7 @@ export default function DailyPage() {
             <InputTask
               header={
                 show.mode
-                  ? `Новое слово · показ ${(show.stage ?? 0) + 1} из 3`
+                  ? `Новое слово · показ ${(show.stage ?? 0) + 1} из ${GRADUATION_MODES.length}`
                   : "Переведи на русский"
               }
               prompt={<p className="font-heading text-3xl font-semibold">{w.lemma}</p>}
@@ -370,7 +420,7 @@ export default function DailyPage() {
         if (kind === "ru-lt" || kind === "typed-ru-lt") {
           return (
             <InputTask
-              header={show.mode ? `Новое слово · показ ${(show.stage ?? 0) + 1} из 3` : "Впиши по-литовски"}
+              header={show.mode ? `Новое слово · показ ${(show.stage ?? 0) + 1} из ${GRADUATION_MODES.length}` : "Впиши по-литовски"}
               prompt={<p className="font-heading text-3xl font-semibold">{w.ru}</p>}
               placeholder="žodis…"
               check={(input) => checkLtAnswer(input, w.lemma, { dictionary })}
@@ -382,7 +432,7 @@ export default function DailyPage() {
         }
         return (
           <InputTask
-            header={show.mode ? `Новое слово · показ ${(show.stage ?? 0) + 1} из 3 · диктант` : "Диктант"}
+            header={show.mode ? `Новое слово · показ ${(show.stage ?? 0) + 1} из ${GRADUATION_MODES.length} · диктант` : "Диктант"}
             prompt={<p className="text-4xl">🎧</p>}
             audioUrl={w.audioUrl}
             audioWordId={w.id}
@@ -774,7 +824,7 @@ export default function DailyPage() {
               Тренировка дня готова!
             </p>
             <p className="mt-2 text-foreground/70">
-              Зачтено {correctCount} из {items.length}
+              Зачтено {correctCount} из {items.filter(isGradedItem).length}
             </p>
             <button
               type="button"

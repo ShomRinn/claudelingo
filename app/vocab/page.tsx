@@ -12,14 +12,17 @@ import { damerauLevenshtein, diffLetters, type TypedVerdict } from "@/lib/answer
 import { checkLtAnswer, checkRuAnswer, verdictToRating } from "@/lib/typedReview";
 import InputTask from "@/components/InputTask";
 import ChoiceExercise from "@/components/ChoiceExercise";
+import WordIntro from "@/components/WordIntro";
 import { buildTranslationChoice } from "@/lib/choiceOptions";
 import { playCorrectSound } from "@/lib/sound";
 import { loadModeHistory, pickReviewMode, saveModeHistory, type ReviewMode } from "@/lib/modeScheduler";
-import { blankWord, splitExample } from "@/lib/wordCloze";
+import { blankLemmaForm, splitExample, usefulExample } from "@/lib/wordCloze";
+import { orderFreshWords } from "@/lib/daily";
 import {
   advanceSession,
   buildGraduatedQueue,
   currentItem,
+  GRADUATION_MODES,
   isDone,
   NEW_WORDS_PER_SESSION,
   remainingCount,
@@ -125,7 +128,7 @@ function clozeOf(w: VocabWord): { sentence: string; ru: string; answer: string }
   if (!w.example) return null;
   const split = splitExample(w.example);
   if (!split) return null;
-  const b = blankWord(split.lt, w.lemma);
+  const b = blankLemmaForm(split.lt, w.lemma);
   return b ? { sentence: b.sentence, ru: split.ru, answer: b.answer } : null;
 }
 
@@ -151,7 +154,9 @@ function scheduleModes(queue: Show[]): Show[] {
 function freshQueue(due: VocabWord[]): Session<Show> {
   const fresh = due.filter((w) => w.state === "new");
   const reviews = due.filter((w) => w.state !== "new");
-  return { queue: scheduleModes(buildGraduatedQueue(reviews, fresh)), relearningIds: [] };
+  // новые слова — связным блоком одной темы, а не вперемешку по словарю
+  const ordered = orderFreshWords(fresh, reviews);
+  return { queue: scheduleModes(buildGraduatedQueue(reviews, ordered)), relearningIds: [] };
 }
 
 function restoreSession(due: VocabWord[]): Session<Show> {
@@ -287,6 +292,7 @@ export default function VocabPage() {
   const show = state.phase === "ready" ? currentItem(state.session) : null;
   const word = show?.word ?? null;
   type RenderKind =
+    | "intro"
     | "flip"
     | "choice"
     | "manual-typed"
@@ -297,6 +303,7 @@ export default function VocabPage() {
   const renderKind: RenderKind = (() => {
     if (show?.mode === "choice") return "choice";
     if (show?.mode === "typed") return "input-ru-lt";
+    if (show?.mode === "intro") return "intro";
     if (show?.mode === "dictation") return "input-dictation";
     if (mode === "flip") return "flip";
     if (mode === "typed") return "manual-typed";
@@ -461,6 +468,25 @@ export default function VocabPage() {
     setFlipped(false);
     setRevealed(false);
     setBusy(false);
+    setAnsweredCount((n) => n + 1);
+    setTypedInput("");
+    setTypedVerdict(null);
+  }
+
+  /** Показ без ответа (знакомство): просто идём дальше, ничего не оценивая. */
+  function skipShow() {
+    if (state.phase !== "ready" || busy || busyRef.current) return;
+    const next = advanceSession(state.session, "good");
+    persistSession(isDone(next) ? null : next);
+    if (isDone(next)) {
+      started.current = false;
+      setState({ phase: "loading" });
+      void load();
+    } else {
+      setState({ ...state, session: next });
+    }
+    setFlipped(false);
+    setRevealed(false);
     setAnsweredCount((n) => n + 1);
     setTypedInput("");
     setTypedVerdict(null);
@@ -652,8 +678,24 @@ export default function VocabPage() {
         )}
         {show?.mode && (
           <p className="mt-4 text-center text-xs font-medium tracking-wide text-accent uppercase">
-            Новое слово · показ {(show.stage ?? 0) + 1} из 3
+            Новое слово · показ {(show.stage ?? 0) + 1} из {GRADUATION_MODES.length}
           </p>
+        )}
+
+        {renderKind === "intro" && word && (
+          <div
+            key={`intro-${show!.id}`}
+            className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm"
+          >
+            <WordIntro
+              lemma={word.lemma}
+              ru={word.ru}
+              example={usefulExample(word.example)}
+              audioUrl={word.audio_url}
+              autoPlay={settings.autoPlay}
+              onNext={skipShow}
+            />
+          </div>
         )}
 
         {renderKind === "choice" && word && (
@@ -673,7 +715,8 @@ export default function VocabPage() {
                   <InputTask
                     header="Переведи на русский"
                     prompt={<p className="font-heading text-3xl font-semibold">{word.lemma}</p>}
-                    audioUrl={settings.autoPlay ? word.audio_url : null}
+                    audioUrl={word.audio_url}
+                    autoPlay={settings.autoPlay}
                     placeholder="перевод…"
                     check={(input) => checkRuAnswer(input, word.ru)}
                     correctDisplay={word.ru}
@@ -688,6 +731,8 @@ export default function VocabPage() {
                     options: choice.options,
                     correct: choice.correct,
                   }}
+                  audioUrl={word.audio_url}
+                  autoPlay={settings.autoPlay}
                   onNext={(ok) => void submitRating(ok ? "good" : "again")}
                 />
               );
@@ -728,7 +773,8 @@ export default function VocabPage() {
             <InputTask
               header="Переведи на русский"
               prompt={<p className="font-heading text-3xl font-semibold">{word.lemma}</p>}
-              audioUrl={settings.autoPlay ? word.audio_url : null}
+              audioUrl={word.audio_url}
+              autoPlay={settings.autoPlay}
               placeholder="перевод…"
               check={(input) => checkRuAnswer(input, word.ru)}
               correctDisplay={word.ru}

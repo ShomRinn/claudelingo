@@ -1,6 +1,7 @@
 import {
   buildGraduatedQueue,
   NEW_WORDS_PER_SESSION,
+  SHOWS_PER_NEW_WORD,
   type ShowItem,
 } from "./session";
 import { MATCH_PAIRS, pickMatchPairs, type MatchPair } from "./match";
@@ -10,6 +11,7 @@ import { pickEndingExercises, type EndingExercise } from "./morph/ending";
 import { pickTransformTasks, type TransformTask } from "./morph/transform";
 import { pickClozeTasks, type ClozeTask } from "./morph/cloze";
 import { isFormKeyCovered } from "./morph/covered";
+import { blankLemmaForm, splitExample } from "./wordCloze";
 import type { LessonPoolExercise } from "./lessonPool";
 import type { MistakeLike } from "./mistakeRouting";
 
@@ -23,7 +25,48 @@ export type DailyWord = FormWord & {
   example: string | null;
   state: string;
   reps: number;
+  /** тема слова: новые слова вводятся связными блоками, а не вразнобой */
+  topic?: string | null;
 };
+
+/** Есть ли пример, в котором слово реально находится (для cloze-режима). */
+export function hasClozeExample(word: DailyWord): boolean {
+  if (!word.example) return false;
+  const split = splitExample(word.example);
+  if (!split) return false;
+  return blankLemmaForm(split.lt, word.lemma) !== null;
+}
+
+/**
+ * Порядок ввода новых слов: связными тематическими блоками.
+ * Сначала добираем тему, которую уже начали учить (её слова есть среди
+ * повторов), потом идём темами по порядку появления в словаре, а внутри
+ * темы — по порядку добавления. Случайная выборка из всей кучи давала
+ * «внучка, почему, суббота» в одной сессии — учить так нечего.
+ */
+export function orderFreshWords<T extends { id: number; topic?: string | null }>(
+  fresh: T[],
+  started: T[],
+): T[] {
+  const topicOf = (w: T) => w.topic?.trim() || "";
+  const startedTopics = new Set(started.map(topicOf));
+  const groups = new Map<string, T[]>();
+  for (const w of fresh) {
+    const key = topicOf(w);
+    const list = groups.get(key);
+    if (list) list.push(w);
+    else groups.set(key, [w]);
+  }
+  const rank = (topic: string) => {
+    const list = groups.get(topic) ?? [];
+    const firstId = Math.min(...list.map((w) => w.id));
+    // начатая тема идёт первой: доучиваем блок, а не открываем новый
+    return (startedTopics.has(topic) ? 0 : 1) * 1e9 + firstId;
+  };
+  return [...groups.keys()]
+    .sort((a, b) => rank(a) - rank(b))
+    .flatMap((topic) => [...(groups.get(topic) ?? [])].sort((a, b) => a.id - b.id));
+}
 
 export type DailyShow = ShowItem<DailyWord> & { schedMode?: ReviewMode };
 
@@ -46,6 +89,20 @@ export const DAILY_ASSEMBLE_CAP = 2;
 export const DAILY_SPEAK_CAP = 2;
 /** упражнения из уроков пройденных глав — конструкции, а не только слова */
 export const DAILY_LESSON_CAP = 4;
+/**
+ * Сколько новых слов сессия вводит даже при завале повторами: без этого
+ * резерва накопленные due-карточки съедают весь бюджет и добавленная
+ * колода не начинает учиться вовсе.
+ */
+export const DAILY_FRESH_RESERVE = 2;
+
+/**
+ * Задание с ответом: карточка знакомства ответа не требует, поэтому в
+ * счёт «зачтено X из Y» не входит — иначе 100% недостижимы.
+ */
+export function isGradedItem(item: DailyItem): boolean {
+  return !(item.kind === "word" && item.show.mode === "intro");
+}
 
 function shuffle<T>(list: T[], rng: () => number): T[] {
   const copy = [...list];
@@ -173,20 +230,31 @@ export function buildDailySession(args: {
   ];
   const wordBudget = Math.max(0, args.sessionSize - extraItems.length);
   const fresh = args.dueWords.filter((w) => w.state === "new");
-  const reviews = shuffle(
-    args.dueWords.filter((w) => w.state !== "new"),
-    rng,
+  const started = args.dueWords.filter((w) => w.state !== "new");
+  const reviews = shuffle(started, rng);
+  // место под новые слова резервируется ДО повторов: иначе очередь
+  // просроченных карточек не пускает в сессию ни одного нового слова.
+  // Но резерв не забирает больше половины показов: в короткой сессии
+  // повторы важнее знакомства с новым.
+  const freshByBudget = Math.floor(wordBudget / SHOWS_PER_NEW_WORD);
+  const reservedWords = Math.min(
+    fresh.length,
+    DAILY_FRESH_RESERVE,
+    freshByBudget,
+    Math.max(1, Math.floor(freshByBudget / 2)),
   );
-  // повторы — сколько влезает, остаток бюджета — тройками новых слов
-  const reviewCount = Math.min(reviews.length, wordBudget);
+  const reviewCount = Math.min(
+    reviews.length,
+    Math.max(0, wordBudget - reservedWords * SHOWS_PER_NEW_WORD),
+  );
   const freshCount = Math.min(
-    Math.floor(Math.max(0, wordBudget - reviewCount) / 3),
+    Math.floor(Math.max(0, wordBudget - reviewCount) / SHOWS_PER_NEW_WORD),
     NEW_WORDS_PER_SESSION,
     fresh.length,
   );
   const shows: DailyShow[] = buildGraduatedQueue(
     reviews.slice(0, reviewCount),
-    shuffle(fresh, rng).slice(0, freshCount),
+    orderFreshWords(fresh, started).slice(0, freshCount),
   ).map((s) =>
     s.mode
       ? s
@@ -196,7 +264,7 @@ export function buildDailySession(args: {
             reps: s.word.reps ?? 0,
             lastMode: history[s.word.id] ?? null,
             hasAudio: Boolean(s.word.audioUrl),
-            hasCloze: false,
+            hasCloze: hasClozeExample(s.word),
           }),
         },
   );

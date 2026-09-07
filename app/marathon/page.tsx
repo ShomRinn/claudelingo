@@ -14,6 +14,7 @@ import { checkEnding } from "@/lib/morph/ending";
 import { checkTransformAnswer } from "@/lib/morph/transform";
 import { checkClozeAnswer } from "@/lib/morph/cloze";
 import { checkLtAnswer, checkRuAnswer } from "@/lib/typedReview";
+import { usefulExample } from "@/lib/wordCloze";
 import { recordingSupported } from "@/lib/speech";
 import { preloadSuccessSound } from "@/lib/sound";
 import {
@@ -162,10 +163,11 @@ export default function MarathonPage() {
   }
 
   function exampleNote(w: MarathonWord) {
-    if (!w.example) return undefined;
+    const example = usefulExample(w.example);
+    if (!example) return undefined;
     return (
       <p className="mt-2 rounded-lg bg-foreground/5 px-3 py-2 text-left text-sm text-foreground/80">
-        {w.example}
+        {example}
       </p>
     );
   }
@@ -181,6 +183,7 @@ export default function MarathonPage() {
               options: current.choice.options,
               correct: current.choice.correct,
             }}
+            audioUrl={current.word.audioUrl}
             onNext={next}
             explain={exampleNote(current.word)}
           />

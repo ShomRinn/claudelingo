@@ -20,8 +20,10 @@ type Props = {
   /** префикс перед полем (основа слова для окончаний) */
   inputPrefix?: string;
   placeholder?: string;
-  /** озвучка: автоплей при появлении + кнопка повтора */
+  /** озвучка: кнопка повтора всегда, автоплей — по autoPlay */
   audioUrl?: string | null;
+  /** проигрывать сразу при появлении (диктанту — обязательно) */
+  autoPlay?: boolean;
   /** нет готовой озвучки — карточка сгенерирует её сама (/api/tts, кэш в БД) */
   audioWordId?: number;
   check: (input: string) => TypedVerdict;
@@ -40,6 +42,7 @@ export default function InputTask({
   inputPrefix,
   placeholder,
   audioUrl,
+  autoPlay = true,
   audioWordId,
   check,
   correctDisplay,
@@ -95,7 +98,7 @@ export default function InputTask({
 
   useEffect(() => {
     inputRef.current?.focus();
-    playAudio();
+    if (autoPlay) playAudio();
     return () => audioRef.current?.pause();
     // задание монтируется один раз (key на родителе)
     // eslint-disable-next-line react-hooks/exhaustive-deps
