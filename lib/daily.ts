@@ -96,14 +96,6 @@ export const DAILY_LESSON_CAP = 4;
  */
 export const DAILY_FRESH_RESERVE = 2;
 
-/**
- * Задание с ответом: карточка знакомства ответа не требует, поэтому в
- * счёт «зачтено X из Y» не входит — иначе 100% недостижимы.
- */
-export function isGradedItem(item: DailyItem): boolean {
-  return !(item.kind === "word" && item.show.mode === "intro");
-}
-
 function shuffle<T>(list: T[], rng: () => number): T[] {
   const copy = [...list];
   for (let i = copy.length - 1; i > 0; i--) {

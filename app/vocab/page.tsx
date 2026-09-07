@@ -473,25 +473,6 @@ export default function VocabPage() {
     setTypedVerdict(null);
   }
 
-  /** Показ без ответа (знакомство): просто идём дальше, ничего не оценивая. */
-  function skipShow() {
-    if (state.phase !== "ready" || busy || busyRef.current) return;
-    const next = advanceSession(state.session, "good");
-    persistSession(isDone(next) ? null : next);
-    if (isDone(next)) {
-      started.current = false;
-      setState({ phase: "loading" });
-      void load();
-    } else {
-      setState({ ...state, session: next });
-    }
-    setFlipped(false);
-    setRevealed(false);
-    setAnsweredCount((n) => n + 1);
-    setTypedInput("");
-    setTypedVerdict(null);
-  }
-
   function checkTypedAnswer() {
     if (state.phase !== "ready" || typedVerdict !== null) return;
     if (!word || typedInput.trim().length === 0) return;
@@ -676,7 +657,7 @@ export default function VocabPage() {
             ))}
           </div>
         )}
-        {show?.mode && (
+        {show?.mode && renderKind !== "intro" && (
           <p className="mt-4 text-center text-xs font-medium tracking-wide text-accent uppercase">
             Новое слово · показ {(show.stage ?? 0) + 1} из {GRADUATION_MODES.length}
           </p>
@@ -688,12 +669,13 @@ export default function VocabPage() {
             className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm"
           >
             <WordIntro
+              header={`Новое слово · показ ${(show!.stage ?? 0) + 1} из ${GRADUATION_MODES.length}`}
               lemma={word.lemma}
               ru={word.ru}
               example={usefulExample(word.example)}
               audioUrl={word.audio_url}
               autoPlay={settings.autoPlay}
-              onNext={skipShow}
+              onNext={(ok) => void submitRating(ok ? "good" : "again")}
             />
           </div>
         )}

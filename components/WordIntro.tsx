@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import InputTask from "./InputTask";
+import LetterAssemble, { assembleTarget } from "./LetterAssemble";
+import { checkLtAnswer } from "@/lib/typedReview";
 
 type Props = {
   lemma: string;
@@ -10,13 +13,16 @@ type Props = {
   audioUrl?: string | null;
   /** проигрывать сразу при появлении */
   autoPlay?: boolean;
-  onNext: () => void;
+  header: string;
+  onNext: (wasCorrect: boolean) => void;
 };
 
 /**
- * Знакомство с новым словом: его показывают целиком — написание,
- * перевод, звучание, пример — и только потом спрашивают. Ответа здесь
- * нет, поэтому и оценки нет: это предъявление, а не проверка.
+ * Первая встреча со словом: слово показано целиком (написание, звучание,
+ * пример) — спрашивать перевод того, чего ученик не видел, значит
+ * заставлять угадывать. Но показ не заканчивается кнопкой «понятно»:
+ * слово нужно тут же собрать по буквам (фразу — набрать), и ответ
+ * проверяется, как в любом другом задании.
  */
 export default function WordIntro({
   lemma,
@@ -24,9 +30,11 @@ export default function WordIntro({
   example,
   audioUrl,
   autoPlay = true,
+  header,
   onNext,
 }: Props) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const target = assembleTarget(lemma);
 
   function play() {
     if (!audioUrl) return;
@@ -46,19 +54,10 @@ export default function WordIntro({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Enter") onNext();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onNext]);
-
-  return (
-    <div className="text-center">
-      <p className="text-sm text-foreground/70">Знакомство · запомни слово</p>
-      <div className="mt-5 flex items-center justify-center gap-3">
-        <p className="font-heading text-4xl font-semibold">{lemma}</p>
+  const sample = (
+    <div className="mt-3">
+      <div className="flex items-center justify-center gap-3">
+        <p className="font-heading text-4xl font-semibold">{target}</p>
         {audioUrl && (
           <button
             type="button"
@@ -71,19 +70,36 @@ export default function WordIntro({
           </button>
         )}
       </div>
-      <p className="mt-3 text-xl text-foreground/80">{ru}</p>
       {example && (
-        <p className="mx-auto mt-5 max-w-md rounded-xl bg-foreground/5 px-4 py-3 text-left text-sm text-foreground/80">
+        <p className="mx-auto mt-3 max-w-md rounded-xl bg-foreground/5 px-4 py-2 text-left text-sm text-foreground/80">
           {example}
         </p>
       )}
-      <button
-        type="button"
-        onClick={onNext}
-        className="mt-6 w-full rounded-xl bg-accent px-6 py-3 font-medium text-accent-ink"
-      >
-        Запомнил — дальше
-      </button>
     </div>
+  );
+
+  // у фразы плитка пробела невидима — её набирают с клавиатуры
+  if (target.includes(" ") || target.length < 2) {
+    return (
+      <InputTask
+        header={header}
+        prompt={
+          <div>
+            {sample}
+            <p className="mt-3 font-heading text-2xl font-semibold">{ru}</p>
+          </div>
+        }
+        placeholder="повтори слово…"
+        audioUrl={audioUrl}
+        autoPlay={false}
+        check={(input) => checkLtAnswer(input, lemma)}
+        correctDisplay={target}
+        onNext={(verdict) => onNext(verdict === "correct")}
+      />
+    );
+  }
+
+  return (
+    <LetterAssemble lemma={lemma} ru={ru} header={header} sample={sample} onNext={onNext} />
   );
 }

@@ -10,6 +10,8 @@ type Props = {
   ru: string;
   /** подпись типа задания */
   header?: string;
+  /** блок над заданием: при знакомстве здесь показывают само слово */
+  sample?: React.ReactNode;
   onNext: (wasCorrect: boolean) => void;
 };
 
@@ -28,7 +30,7 @@ function shuffle<T>(list: T[]): T[] {
 }
 
 /** Собери слово по буквам: тапай плитки в нужном порядке. */
-export default function LetterAssemble({ lemma, ru, header, onNext }: Props) {
+export default function LetterAssemble({ lemma, ru, header, sample, onNext }: Props) {
   const target = assembleTarget(lemma);
   // буквы адресуются индексом — в слове бывают повторы
   const pool = useMemo(() => {
@@ -57,6 +59,7 @@ export default function LetterAssemble({ lemma, ru, header, onNext }: Props) {
   return (
     <div className="text-center">
       <p className="text-sm text-foreground/70">{header ?? "Собери слово по буквам"}</p>
+      {sample}
       <p className="mt-3 font-heading text-3xl font-semibold">{ru}</p>
 
       <div

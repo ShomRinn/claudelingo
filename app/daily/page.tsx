@@ -14,7 +14,7 @@ import MatchGame from "@/components/MatchGame";
 import LetterAssemble from "@/components/LetterAssemble";
 import SpeakTask from "@/components/SpeakTask";
 import { recordingSupported } from "@/lib/speech";
-import { buildDailySession, isGradedItem, type DailyItem, type DailyWord } from "@/lib/daily";
+import { buildDailySession, type DailyItem, type DailyWord } from "@/lib/daily";
 import { loadModeHistory, saveModeHistory } from "@/lib/modeScheduler";
 import { GRADUATION_MODES } from "@/lib/session";
 import { checkEnding } from "@/lib/morph/ending";
@@ -331,22 +331,18 @@ export default function DailyPage() {
                 : show.mode === "intro"
                   ? "intro"
                   : (show.schedMode ?? "choice");
-        // первое появление слова — показ, а не проверка
+        // первая встреча: слово показано целиком, но собрать его нужно самому
         if (kind === "intro") {
           return (
-            <div>
-              <p className="mb-3 text-center text-xs font-medium tracking-wide text-accent uppercase">
-                Новое слово · показ {(show.stage ?? 0) + 1} из {GRADUATION_MODES.length}
-              </p>
-              <WordIntro
-                lemma={w.lemma}
-                ru={w.ru}
-                example={usefulExample(w.example)}
-                audioUrl={w.audioUrl}
-                autoPlay={settings.autoPlay}
-                onNext={() => advance(null)}
-              />
-            </div>
+            <WordIntro
+              header={`Новое слово · показ ${(show.stage ?? 0) + 1} из ${GRADUATION_MODES.length}`}
+              lemma={w.lemma}
+              ru={w.ru}
+              example={usefulExample(w.example)}
+              audioUrl={w.audioUrl}
+              autoPlay={settings.autoPlay}
+              onNext={(ok) => void submitWordRating(w, show.final, ok ? "good" : "again", ok)}
+            />
           );
         }
         // пропуск в примере: слово в живой фразе, а не в вакууме
@@ -824,7 +820,7 @@ export default function DailyPage() {
               Тренировка дня готова!
             </p>
             <p className="mt-2 text-foreground/70">
-              Зачтено {correctCount} из {items.filter(isGradedItem).length}
+              Зачтено {correctCount} из {items.length}
             </p>
             <button
               type="button"

@@ -3,7 +3,6 @@ import {
   buildDailySession,
   DAILY_FRESH_RESERVE,
   hasClozeExample,
-  isGradedItem,
   orderFreshWords,
   type DailyWord,
 } from "./daily";
@@ -116,21 +115,7 @@ describe("порядок ввода новых слов", () => {
     expect(reviews.length).toBeGreaterThan(0); // повторы не вытеснены целиком
   });
 
-  it("карточка знакомства не входит в счёт «зачтено»", () => {
-    const items = buildDailySession({
-      dueWords: Array.from({ length: 3 }, (_, i) => word(10 + i, "Семья")),
-      mistakes: [],
-      sessionSize: 25,
-      coveredKeys: [],
-      lessonExercises: [],
-      rng: () => 0.3,
-    });
-    const intro = items.filter((i) => i.kind === "word" && i.show.mode === "intro");
-    expect(intro.length).toBeGreaterThan(0);
-    expect(items.filter(isGradedItem).length).toBe(items.length - intro.length);
-  });
-
-  it("каждое новое слово сначала показывают, и только потом спрашивают", () => {
+  it("первый показ слова — знакомство, дальше проверки", () => {
     const items = buildDailySession({
       dueWords: Array.from({ length: 3 }, (_, i) => word(10 + i, "Семья")),
       mistakes: [],
