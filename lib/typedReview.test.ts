@@ -54,3 +54,17 @@ describe("checkLtAnswer (ru→lt, умная проверка)", () => {
     ).toBe("wrong");
   });
 });
+
+describe("ответ с пояснением в скобках", () => {
+  it("перевод, переписанный дословно, засчитывается", () => {
+    // на карточке показано «в (предлог)» — переписать это не ошибка
+    expect(checkRuAnswer("в (предлог)", "в (предлог)")).toBe("correct");
+    expect(checkRuAnswer("в", "в (предлог)")).toBe("correct");
+    expect(checkRuAnswer("русский (человек)", "русский (человек)")).toBe("correct");
+  });
+
+  it("скобки не превращают неверный ответ в верный", () => {
+    expect(checkRuAnswer("(предлог)", "в (предлог)")).toBe("wrong");
+    expect(checkRuAnswer("дом (жильё)", "в (предлог)")).toBe("wrong");
+  });
+});

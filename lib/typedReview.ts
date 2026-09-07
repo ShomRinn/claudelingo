@@ -36,10 +36,15 @@ function looseRu(text: string): string {
   return text.replace(/ё/gu, "е").replace(/Ё/gu, "Е").replace(/-/gu, " ");
 }
 
-/** lt→ru: мягкая проверка — лучший вердикт по любому из значений через «/». */
+/**
+ * lt→ru: мягкая проверка — лучший вердикт по любому из значений через «/».
+ * Пояснение в скобках отбрасывается и в ответе тоже: перевод показан как
+ * «в (предлог)», и переписать его дословно — не ошибка.
+ */
 export function checkRuAnswer(answer: string, ru: string): TypedVerdict {
+  const typed = answer.replace(/\([^)]*\)/gu, " ").trim() || answer;
   return ruVariants(ru).reduce<TypedVerdict>(
-    (best, variant) => bestVerdict(best, checkTyped(looseRu(answer), looseRu(variant))),
+    (best, variant) => bestVerdict(best, checkTyped(looseRu(typed), looseRu(variant))),
     "wrong",
   );
 }

@@ -426,8 +426,7 @@ export default function VocabPage() {
       }).catch(() => null);
       if (!res?.ok) {
         busyRef.current = false;
-        busyRef.current = false;
-    setBusy(false);
+        setBusy(false);
         setState({ phase: "error", message: "Не удалось сохранить ответ. Обнови страницу." });
         return;
       }
@@ -473,6 +472,9 @@ export default function VocabPage() {
     }
     setFlipped(false);
     setRevealed(false);
+    // замок двойного клика снимаем ВСЕГДА: иначе после первого же ответа
+    // карточка перестаёт переключаться («жму дальше — слово не меняется»)
+    busyRef.current = false;
     setBusy(false);
     setAnsweredCount((n) => n + 1);
     setTypedInput("");
@@ -675,7 +677,7 @@ export default function VocabPage() {
             className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm"
           >
             <WordIntro
-              header={`Новое слово · показ ${(show!.stage ?? 0) + 1} из ${GRADUATION_MODES.length}`}
+              header={`Новое слово · показ ${(show!.stage ?? 0) + 1} из ${GRADUATION_MODES.length} · собери слово`}
               lemma={word.lemma}
               ru={word.ru}
               example={usefulExample(word.example)}

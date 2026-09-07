@@ -343,7 +343,7 @@ export default function DailyPage() {
         if (kind === "intro") {
           return (
             <WordIntro
-              header={`Новое слово · показ ${(show.stage ?? 0) + 1} из ${GRADUATION_MODES.length}`}
+              header={`Новое слово · показ ${(show.stage ?? 0) + 1} из ${GRADUATION_MODES.length} · собери слово`}
               lemma={w.lemma}
               ru={w.ru}
               example={usefulExample(w.example)}
@@ -408,7 +408,7 @@ export default function DailyPage() {
             <InputTask
               header={
                 show.mode
-                  ? `Новое слово · показ ${(show.stage ?? 0) + 1} из ${GRADUATION_MODES.length}`
+                  ? `Новое слово · показ ${(show.stage ?? 0) + 1} из ${GRADUATION_MODES.length} · переведи на русский`
                   : "Переведи на русский"
               }
               prompt={<p className="font-heading text-3xl font-semibold">{w.lemma}</p>}
@@ -424,7 +424,11 @@ export default function DailyPage() {
         if (kind === "ru-lt" || kind === "typed-ru-lt") {
           return (
             <InputTask
-              header={show.mode ? `Новое слово · показ ${(show.stage ?? 0) + 1} из ${GRADUATION_MODES.length}` : "Впиши по-литовски"}
+              header={
+                show.mode
+                  ? `Новое слово · показ ${(show.stage ?? 0) + 1} из ${GRADUATION_MODES.length} · впиши по-литовски`
+                  : "Впиши по-литовски"
+              }
               prompt={<p className="font-heading text-3xl font-semibold">{w.ru}</p>}
               placeholder="žodis…"
               check={(input) => checkLtAnswer(input, w.lemma, { dictionary })}
