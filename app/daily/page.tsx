@@ -32,15 +32,11 @@ import {
   type ClientSettings,
 } from "@/lib/clientSettings";
 import { loadStrictMode, saveStrictMode } from "@/lib/strictMode";
-import {
-  SessionArrows,
-  SessionBanners,
-  StrictToggle,
-  type StrictBlock,
-} from "@/components/SessionNav";
+import { SessionArrows, SessionBanners, type StrictBlock } from "@/components/SessionNav";
+import SessionSettings from "@/components/SessionSettings";
 import { buildTranslationChoice } from "@/lib/choiceOptions";
 import { DAILY_KEY, parseSavedDaily, serializeDaily } from "@/lib/dailySession";
-import { playSample, preloadSuccessSound } from "@/lib/sound";
+import { preloadSuccessSound } from "@/lib/sound";
 
 type State =
   | { phase: "loading" }
@@ -866,71 +862,26 @@ export default function DailyPage() {
         )}
 
         {state.phase === "ready" && (
-          <div className="mt-8 rounded-2xl bg-surface p-4 text-sm shadow-sm">
-            <div className="mb-3">
-              <StrictToggle
-                strict={strict}
-                onChange={(on) => {
-                  setStrict(on);
-                  saveStrictMode(on);
-                }}
-              />
-            </div>
-            <label className="mb-3 flex cursor-pointer items-center justify-between gap-3">
-              <span className="text-foreground/70">Звук при верном ответе</span>
-              <input
-                type="checkbox"
-                checked={settings.successSound}
-                onChange={(e) => {
-                  updateSettings({ successSound: e.target.checked });
-                  if (e.target.checked) playSample(); // предпрослушка жителя
-                }}
-                className="h-4 w-4 accent-[var(--color-accent)]"
-              />
-            </label>
-            <div className="flex items-center justify-between gap-3">
-              <label htmlFor="retention" className="text-foreground/70">
-                Целевое удержание: {Math.round(settings.desiredRetention * 100)}%
-              </label>
-              <input
-                id="retention"
-                type="range"
-                min={80}
-                max={95}
-                step={1}
-                value={Math.round(settings.desiredRetention * 100)}
-                onChange={(e) =>
-                  updateSettings({ desiredRetention: Number(e.target.value) / 100 })
-                }
-                className="w-40 accent-[var(--color-accent)]"
-              />
-            </div>
-            <div className="mt-3 flex items-center justify-between gap-3">
-              <span className="text-foreground/70">Размер сессии</span>
-              <span className="flex gap-1">
-                {[15, 25, 40].map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    onClick={() => {
-                      updateSettings({ dailySize: n });
-                      void load(n, true);
-                    }}
-                    className={`rounded-full px-3.5 py-2 text-xs font-medium ${
-                      settings.dailySize === n
-                        ? "bg-accent text-accent-ink"
-                        : "bg-foreground/5 text-foreground/70 hover:bg-foreground/10"
-                    }`}
-                  >
-                    {n}
-                  </button>
-                ))}
-              </span>
-            </div>
-            <p className="mt-2 text-xs text-foreground/70">
-              Ниже удержание — реже повторы и длиннее интервалы; выше — наоборот.
-            </p>
-          </div>
+          <SessionSettings
+            settings={settings}
+            onChange={updateSettings}
+            strict={{
+              value: strict,
+              onChange: (on) => {
+                setStrict(on);
+                saveStrictMode(on);
+              },
+            }}
+            showRetention
+            sessionSize={{
+              value: settings.dailySize,
+              options: [15, 25, 40],
+              onChange: (n) => {
+                updateSettings({ dailySize: n });
+                void load(n, true);
+              },
+            }}
+          />
         )}
       </div>
     </main>

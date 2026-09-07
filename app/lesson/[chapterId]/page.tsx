@@ -43,12 +43,8 @@ import {
 import { loadStrictMode, saveStrictMode } from "@/lib/strictMode";
 import { loadSettings, saveSettings } from "@/lib/clientSettings";
 import { preloadSuccessSound } from "@/lib/sound";
-import {
-  SessionArrows,
-  SessionBanners,
-  StrictToggle,
-  type StrictBlock,
-} from "@/components/SessionNav";
+import { SessionArrows, SessionBanners, type StrictBlock } from "@/components/SessionNav";
+import SessionSettings from "@/components/SessionSettings";
 import { checkLtAnswer, checkRuAnswer } from "@/lib/typedReview";
 import { checkTyped } from "@/lib/answer";
 import { checkEnding } from "@/lib/morph/ending";
@@ -656,27 +652,21 @@ export default function LessonPage(props: PageProps<"/lesson/[chapterId]">) {
                 onForward={navForward}
               />
             </div>
-            <div className="mt-6 space-y-3 rounded-2xl bg-surface p-4 text-sm shadow-sm">
-              <StrictToggle
-                strict={strict}
-                onChange={(on) => {
+            <SessionSettings
+              settings={{ ...loadSettings(), successSound }}
+              onChange={(patch) => {
+                const next = { ...loadSettings(), ...patch };
+                saveSettings(next);
+                if (patch.successSound !== undefined) setSuccessSound(patch.successSound);
+              }}
+              strict={{
+                value: strict,
+                onChange: (on) => {
                   setStrict(on);
                   saveStrictMode(on);
-                }}
-              />
-              <label className="flex cursor-pointer items-center justify-between gap-3">
-                <span className="text-foreground/70">Звук при верном ответе</span>
-                <input
-                  type="checkbox"
-                  checked={successSound}
-                  onChange={(e) => {
-                    setSuccessSound(e.target.checked);
-                    saveSettings({ ...loadSettings(), successSound: e.target.checked });
-                  }}
-                  className="h-4 w-4 accent-[var(--color-accent)]"
-                />
-              </label>
-            </div>
+                },
+              }}
+            />
           </div>
         )}
 

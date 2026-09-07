@@ -4,6 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Spinner from "@/components/Spinner";
 import TopicPicker from "@/components/TopicPicker";
+import SessionSettings from "@/components/SessionSettings";
+import { SessionBanners, type StrictBlock } from "@/components/SessionNav";
+import { loadStrictMode, saveStrictMode } from "@/lib/strictMode";
 import Mascot from "@/components/Mascot";
 import Confetti from "@/components/Confetti";
 import AudioButton from "@/components/AudioButton";
@@ -227,12 +230,23 @@ export default function VocabPage() {
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<"auto" | "flip" | "typed">("auto");
   const [answeredCount, setAnsweredCount] = useState(0);
+  /** строгий режим: карточка перезапускается, пока ответ не станет точным */
+  const [strict, setStrict] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [strictBlocked, setStrictBlocked] = useState<StrictBlock>(false);
+  /** показы, по которым результат уже ушёл в интервалы и ошибки */
+  const gradedShows = useRef<Set<number>>(new Set());
+  const firstRatings = useRef<Map<number, SrsRating>>(new Map());
   // следующая карточка показывается с начала: на телефоне иначе остаёшься
   // у кнопки и переход выглядит как «ничего не произошло»
   useEffect(() => {
     scrollToTask(null);
   }, [answeredCount]);
   const [settings, setSettings] = useState<ClientSettings>(DEFAULT_SETTINGS);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setStrict(loadStrictMode());
+  }, []);
 
   useEffect(() => {
     // localStorage доступен только на клиенте
@@ -402,16 +416,24 @@ export default function VocabPage() {
   // setBusy асинхронен — синхронный ref закрывает гонку двойного клика/Enter
   const busyRef = useRef(false);
 
-  async function submitRating(rating: SrsRating) {
+  async function submitRating(rating: SrsRating, exact: boolean = rating === "good" || rating === "easy") {
     if (state.phase !== "ready" || busy || busyRef.current) return;
     const current = currentItem(state.session);
     if (!current) return;
     const w = current.word;
     busyRef.current = true;
     setBusy(true);
+    setStrictBlocked(false);
+    // счёт, интервалы и ошибки — только по первой попытке: в строгом
+    // режиме карточку переписывают, и повтор ничего не меняет
+    const firstAttempt = !gradedShows.current.has(current.id);
+    if (firstAttempt) {
+      gradedShows.current.add(current.id);
+      firstRatings.current.set(current.id, rating);
+    }
     // градуированный промежуточный показ (п.50) в FSRS не пишется —
     // слово уходит в долгую память только с последнего показа тройки
-    if (current.final) {
+    if (current.final && firstAttempt) {
       const res = await fetch("/api/review", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -422,6 +444,8 @@ export default function VocabPage() {
             renderKind === "input-ru-lt" || (renderKind === "manual-typed" && direction === "ru_lt")
               ? "ru_lt"
               : "lt_ru",
+          // ползунок удержания раньше слушала только тренировка дня
+          desiredRetention: settings.desiredRetention,
         }),
       }).catch(() => null);
       if (!res?.ok) {
@@ -431,7 +455,7 @@ export default function VocabPage() {
         return;
       }
     }
-    if (rating === "again" && current.final) {
+    if (rating === "again" && current.final && firstAttempt) {
       // промах — в очередь ошибок; не блокируем сессию
       void fetch("/api/mistake", {
         method: "POST",
@@ -454,14 +478,26 @@ export default function VocabPage() {
         }),
       }).catch(() => null);
     }
-    if (!current.mode && current.schedMode) {
+    if (!current.mode && current.schedMode && firstAttempt) {
       const history = loadModeHistory();
       history[w.id] = current.schedMode;
       saveModeHistory(history);
     }
+    // строгий режим: неверный и «почти» (опечатка, диакритика) — карточка
+    // перезапускается на месте, к следующей идём только с точным ответом
+    if (strict && !exact) {
+      setAttempt((n) => n + 1);
+      setStrictBlocked(rating === "again" ? "wrong" : "close");
+      busyRef.current = false;
+      setBusy(false);
+      return;
+    }
     // «Снова» возвращает карточку в очередь этой же сессии (lib/session);
     // смена карточки мгновенная — появление анимируется CSS'ом по key
-    const next = advanceSession(state.session, rating);
+    const next = advanceSession(state.session, firstRatings.current.get(current.id) ?? rating);
+    firstRatings.current.delete(current.id);
+    gradedShows.current.delete(current.id);
+    setAttempt(0);
     persistSession(isDone(next) ? null : next);
     if (isDone(next)) {
       started.current = false;
@@ -665,6 +701,10 @@ export default function VocabPage() {
             ))}
           </div>
         )}
+        {state.phase === "ready" && !isDone(state.session) && (
+          <SessionBanners result={null} strictBlocked={strictBlocked} />
+        )}
+
         {show?.mode && renderKind !== "intro" && (
           <p className="mt-4 text-center text-xs font-medium tracking-wide text-accent uppercase">
             Новое слово · показ {(show.stage ?? 0) + 1} из {GRADUATION_MODES.length}
@@ -673,7 +713,7 @@ export default function VocabPage() {
 
         {renderKind === "intro" && word && (
           <div
-            key={`intro-${show!.id}`}
+            key={`intro-${show!.id}:${attempt}`}
             className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm"
           >
             <WordIntro
@@ -683,14 +723,14 @@ export default function VocabPage() {
               example={usefulExample(word.example)}
               audioUrl={word.audio_url}
               autoPlay={settings.autoPlay}
-              onNext={(ok) => void submitRating(ok ? "good" : "again")}
+              onNext={(ok) => void submitRating(ok ? "good" : "again", ok)}
             />
           </div>
         )}
 
         {renderKind === "choice" && word && (
           <div
-            key={`choice-${show!.id}-${answeredCount}`}
+            key={`choice-${show!.id}-${answeredCount}:${attempt}`}
             className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm"
           >
             {(() => {
@@ -710,7 +750,7 @@ export default function VocabPage() {
                     placeholder="перевод…"
                     check={(input) => checkRuAnswer(input, word.ru)}
                     correctDisplay={word.ru}
-                    onNext={(v) => void submitRating(verdictToRating(v))}
+                    onNext={(v) => void submitRating(verdictToRating(v), v === "correct")}
                   />
                 );
               }
@@ -723,7 +763,7 @@ export default function VocabPage() {
                   }}
                   audioUrl={word.audio_url}
                   autoPlay={settings.autoPlay}
-                  onNext={(ok) => void submitRating(ok ? "good" : "again")}
+                  onNext={(ok) => void submitRating(ok ? "good" : "again", ok)}
                 />
               );
             })()}
@@ -731,20 +771,20 @@ export default function VocabPage() {
         )}
 
         {(renderKind === "input-ru-lt") && word && (
-          <div key={`grad-typed-${show!.id}-${answeredCount}`} className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm">
+          <div key={`grad-typed-${show!.id}-${answeredCount}:${attempt}`} className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm">
             <InputTask
               header="Впиши по-литовски"
               prompt={<p className="font-heading text-3xl font-semibold">{word.ru}</p>}
               placeholder="žodis…"
               check={(input) => checkLtAnswer(input, word.lemma, { dictionary: state.phase === "ready" ? state.dictionary : [] })}
               correctDisplay={word.lemma}
-              onNext={(v) => void submitRating(verdictToRating(v))}
+              onNext={(v) => void submitRating(verdictToRating(v), v === "correct")}
             />
           </div>
         )}
 
         {renderKind === "input-dictation" && word && (
-          <div key={`grad-dict-${show!.id}-${answeredCount}`} className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm">
+          <div key={`grad-dict-${show!.id}-${answeredCount}:${attempt}`} className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm">
             <InputTask
               header="Диктант · напиши, что слышишь"
               prompt={<p className="text-4xl">🎧</p>}
@@ -753,13 +793,13 @@ export default function VocabPage() {
               placeholder="ką girdi…"
               check={(input) => checkLtAnswer(input, word.lemma, { dictionary: state.phase === "ready" ? state.dictionary : [] })}
               correctDisplay={`${word.lemma} — ${word.ru}`}
-              onNext={(v) => void submitRating(verdictToRating(v))}
+              onNext={(v) => void submitRating(verdictToRating(v), v === "correct")}
             />
           </div>
         )}
 
         {renderKind === "input-lt-ru" && word && (
-          <div key={`sched-ltru-${show!.id}-${answeredCount}`} className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm">
+          <div key={`sched-ltru-${show!.id}-${answeredCount}:${attempt}`} className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm">
             <InputTask
               header="Переведи на русский"
               prompt={<p className="font-heading text-3xl font-semibold">{word.lemma}</p>}
@@ -768,13 +808,13 @@ export default function VocabPage() {
               placeholder="перевод…"
               check={(input) => checkRuAnswer(input, word.ru)}
               correctDisplay={word.ru}
-              onNext={(v) => void submitRating(verdictToRating(v))}
+              onNext={(v) => void submitRating(verdictToRating(v), v === "correct")}
             />
           </div>
         )}
 
         {renderKind === "input-cloze" && word && (
-          <div key={`sched-cloze-${show!.id}-${answeredCount}`} className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm">
+          <div key={`sched-cloze-${show!.id}-${answeredCount}:${attempt}`} className="card-enter mt-4 rounded-2xl bg-surface p-8 shadow-sm">
             {(() => {
               const cloze = clozeOf(word);
               if (!cloze) return null;
@@ -794,7 +834,7 @@ export default function VocabPage() {
                     })
                   }
                   correctDisplay={cloze.answer}
-                  onNext={(v) => void submitRating(verdictToRating(v))}
+                  onNext={(v) => void submitRating(verdictToRating(v), v === "correct")}
                 />
               );
             })()}
@@ -803,7 +843,7 @@ export default function VocabPage() {
 
         {word && renderKind === "manual-typed" && (
           <div
-            key={`typed-${show!.id}-${answeredCount}`}
+            key={`typed-${show!.id}-${answeredCount}:${attempt}`}
             className="card-enter mt-4"
           >
             <div className="rounded-2xl bg-surface p-8 text-center shadow-sm">
@@ -905,7 +945,7 @@ export default function VocabPage() {
 
         {word && renderKind === "flip" && (
           <div
-            key={`flip-${show!.id}-${answeredCount}`}
+            key={`flip-${show!.id}-${answeredCount}:${attempt}`}
             className="card-enter relative mt-4"
           >
             <AudioButton
@@ -1020,16 +1060,30 @@ export default function VocabPage() {
         )}
 
         {state.phase === "ready" && (
-          <div className="mt-8 flex justify-center gap-6 text-xs text-foreground/70">
-            <label className="flex cursor-pointer items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={settings.productionEffect}
-                onChange={(e) => updateSettings({ productionEffect: e.target.checked })}
-              />
-              напоминать произносить вслух
-            </label>
-          </div>
+          <>
+            <SessionSettings
+              settings={settings}
+              onChange={updateSettings}
+              strict={{
+                value: strict,
+                onChange: (on) => {
+                  setStrict(on);
+                  saveStrictMode(on);
+                },
+              }}
+              showRetention
+            />
+            <div className="mt-3 flex justify-center gap-6 text-xs text-foreground/70">
+              <label className="flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={settings.productionEffect}
+                  onChange={(e) => updateSettings({ productionEffect: e.target.checked })}
+                />
+                напоминать произносить вслух
+              </label>
+            </div>
+          </>
         )}
       </div>
     </main>

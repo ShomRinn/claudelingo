@@ -18,6 +18,13 @@ import { usefulExample } from "@/lib/wordCloze";
 import { scrollToTask } from "@/lib/scrollToTask";
 import { recordingSupported } from "@/lib/speech";
 import { preloadSuccessSound } from "@/lib/sound";
+import SessionSettings from "@/components/SessionSettings";
+import {
+  DEFAULT_SETTINGS,
+  loadSettings,
+  saveSettings,
+  type ClientSettings,
+} from "@/lib/clientSettings";
 import {
   lessonKey,
   nextMarathonTask,
@@ -56,6 +63,20 @@ export default function MarathonPage() {
   const [correctTotal, setCorrectTotal] = useState(0);
   const lastWordRef = useRef<number | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
+  const [settings, setSettings] = useState<ClientSettings>(DEFAULT_SETTINGS);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSettings(loadSettings());
+  }, []);
+
+  function updateSettings(patch: Partial<ClientSettings>) {
+    setSettings((prev) => {
+      const next = { ...prev, ...patch };
+      saveSettings(next);
+      return next;
+    });
+  }
 
   useEffect(() => {
     // localStorage — только на клиенте
@@ -191,6 +212,7 @@ export default function MarathonPage() {
               correct: current.choice.correct,
             }}
             audioUrl={current.word.audioUrl}
+            autoPlay={settings.autoPlay}
             onNext={next}
             explain={exampleNote(current.word)}
           />
@@ -213,6 +235,7 @@ export default function MarathonPage() {
             header="Переведи на русский"
             prompt={<p className="font-heading text-3xl font-semibold">{current.word.lemma}</p>}
             audioUrl={current.word.audioUrl}
+            autoPlay={settings.autoPlay}
             placeholder="перевод…"
             check={(input) => checkRuAnswer(input, current.word.ru)}
             correctDisplay={current.word.ru}
@@ -430,6 +453,11 @@ export default function MarathonPage() {
           >
             {renderTask(task)}
           </div>
+        )}
+
+        {/* интервалы повторений марафон не трогает — удержания и строгого режима тут нет */}
+        {state.phase === "ready" && (
+          <SessionSettings settings={settings} onChange={updateSettings} />
         )}
       </div>
     </main>
