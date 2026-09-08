@@ -2,9 +2,8 @@ import { NextResponse } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { activeProgramId } from "@/lib/activeProgram";
 import { doneChapterIds, learnerWords } from "@/lib/learnerWords";
+import { isLearned } from "@/lib/learned";
 
-/** Выучено = стабильность от месяца в состоянии review (как в /api/vocab). */
-const LEARNED_STABILITY_DAYS = 30;
 
 function dayKey(iso: string): string {
   return iso.slice(0, 10);
@@ -75,7 +74,7 @@ export async function GET() {
 
   const states = { new: 0, learning: 0, review: 0, relearning: 0, learned: 0 };
   for (const w of wordRows) {
-    if (w.state === "review" && (w.stability ?? 0) >= LEARNED_STABILITY_DAYS) {
+    if (isLearned(w)) {
       states.learned++;
     } else {
       states[w.state as keyof typeof states]++;

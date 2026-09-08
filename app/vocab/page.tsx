@@ -21,6 +21,7 @@ import { playCorrectSound } from "@/lib/sound";
 import { loadModeHistory, pickReviewMode, saveModeHistory, type ReviewMode } from "@/lib/modeScheduler";
 import { blankLemmaForm, splitExample, usefulExample } from "@/lib/wordCloze";
 import { orderFreshWords } from "@/lib/daily";
+import { isLearned } from "@/lib/learned";
 import { scrollToTask } from "@/lib/scrollToTask";
 import {
   advanceSession,
@@ -48,9 +49,13 @@ type VocabWord = {
   audio_url: string | null;
   has_table: boolean;
   state: string;
+  /** FSRS-стабильность в днях: столько слово держится в памяти */
+  stability: number | null;
   reps: number;
   topic: string;
 };
+
+
 
 type Show = ShowItem<VocabWord> & { schedMode?: ReviewMode };
 
@@ -1018,7 +1023,9 @@ export default function VocabPage() {
               Твои слова · {state.all.length}
             </h2>
             <p className="mt-1 text-xs text-foreground/60">
-              Сюда попадают слова пройденных глав и импортированных колод.
+              Сюда попадают слова пройденных глав и импортированных колод. «Выучено» —
+              слово держится в памяти месяц и дольше: столько показывает расчёт
+              интервалов после твоих верных ответов.
             </p>
             <ul className="mt-3 divide-y divide-foreground/10">
               {[...state.all]
@@ -1032,8 +1039,9 @@ export default function VocabPage() {
                           day: "numeric",
                           month: "short",
                         })}`;
-                  const badge =
-                    w.state === "new"
+                  const badge = isLearned(w)
+                    ? { text: "выучено", cls: "bg-success/25 font-semibold text-success" }
+                    : w.state === "new"
                       ? { text: "новое", cls: "bg-foreground/10 text-foreground/70" }
                       : w.state === "review"
                         ? { text: "повторяется", cls: "bg-success/15 text-success" }

@@ -19,6 +19,8 @@ import { scrollToTask } from "@/lib/scrollToTask";
 import { recordingSupported } from "@/lib/speech";
 import { preloadSuccessSound } from "@/lib/sound";
 import SessionSettings from "@/components/SessionSettings";
+import { SessionBanners, type StrictBlock } from "@/components/SessionNav";
+import { loadStrictMode, saveStrictMode } from "@/lib/strictMode";
 import {
   DEFAULT_SETTINGS,
   loadSettings,
@@ -64,10 +66,17 @@ export default function MarathonPage() {
   const lastWordRef = useRef<number | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const [settings, setSettings] = useState<ClientSettings>(DEFAULT_SETTINGS);
+  /** строгий режим: задание повторяется, пока ответ не станет точным */
+  const [strict, setStrict] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [strictBlocked, setStrictBlocked] = useState<StrictBlock>(false);
+  /** серия и счёт считаются по первой попытке — повтор их не двигает */
+  const scoredRef = useRef(false);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSettings(loadSettings());
+    setStrict(loadStrictMode());
   }, []);
 
   function updateSettings(patch: Partial<ClientSettings>) {
@@ -145,10 +154,16 @@ export default function MarathonPage() {
     void load();
   }, [load]);
 
-  /** Ответ дан: серия, счётчики, следующее задание. ok=null — не в счёт. */
-  function next(ok: boolean | null) {
+  /**
+   * Ответ дан: серия, счётчики, следующее задание. ok=null — не в счёт.
+   * exact=false (опечатка, диакритика) в строгом режиме не пускает дальше.
+   */
+  function next(ok: boolean | null, exact: boolean = ok !== false) {
     if (state.phase !== "ready") return;
-    if (ok !== null) {
+    setStrictBlocked(false);
+    const firstTry = !scoredRef.current;
+    if (ok !== null && firstTry) {
+      scoredRef.current = true;
       setTotal((n) => n + 1);
       if (ok) {
         setCorrectTotal((n) => n + 1);
@@ -168,6 +183,15 @@ export default function MarathonPage() {
         setStreak(0);
       }
     }
+    // строгий режим: остаёмся на задании, пока ответ не станет точным;
+    // серия уже зафиксирована первой попыткой
+    if (strict && ok !== null && !exact) {
+      setAttempt((n) => n + 1);
+      setStrictBlocked(ok === false ? "wrong" : "close");
+      return;
+    }
+    scoredRef.current = false;
+    setAttempt(0);
     const wordId =
       task && "word" in task ? task.word.id : null;
     lastWordRef.current = wordId;
@@ -226,7 +250,7 @@ export default function MarathonPage() {
             check={(input) => checkLtAnswer(input, current.word.lemma, { dictionary })}
             correctDisplay={current.word.lemma}
             note={exampleNote(current.word)}
-            onNext={(v) => next(v !== "wrong")}
+            onNext={(v) => next(v !== "wrong", v === "correct")}
           />
         );
       case "typed-lt-ru":
@@ -240,7 +264,7 @@ export default function MarathonPage() {
             check={(input) => checkRuAnswer(input, current.word.ru)}
             correctDisplay={current.word.ru}
             note={exampleNote(current.word)}
-            onNext={(v) => next(v !== "wrong")}
+            onNext={(v) => next(v !== "wrong", v === "correct")}
           />
         );
       case "dictation":
@@ -254,7 +278,7 @@ export default function MarathonPage() {
             check={(input) => checkLtAnswer(input, current.word.lemma, { dictionary })}
             correctDisplay={`${current.word.lemma} — ${current.word.ru}`}
             note={exampleNote(current.word)}
-            onNext={(v) => next(v !== "wrong")}
+            onNext={(v) => next(v !== "wrong", v === "correct")}
           />
         );
       case "assemble":
@@ -287,7 +311,7 @@ export default function MarathonPage() {
             placeholder="слово…"
             check={(input) => checkLtAnswer(input, current.answer, { dictionary })}
             correctDisplay={current.answer}
-            onNext={(v) => next(v !== "wrong")}
+            onNext={(v) => next(v !== "wrong", v === "correct")}
           />
         );
       case "form-choice":
@@ -322,7 +346,7 @@ export default function MarathonPage() {
               form: current.exercise.stem + current.exercise.ending,
               hint: current.exercise.question,
             }}
-            onNext={(v) => next(v !== "wrong")}
+            onNext={(v) => next(v !== "wrong", v === "correct")}
           />
         );
       case "transform":
@@ -342,7 +366,7 @@ export default function MarathonPage() {
             check={(input) => checkTransformAnswer(input, current.task)}
             correctDisplay={current.task.expected}
             why={{ lemma: current.task.lemma, form: current.task.expected, hint: current.task.toLabel }}
-            onNext={(v) => next(v !== "wrong")}
+            onNext={(v) => next(v !== "wrong", v === "correct")}
           />
         );
       case "grammar-cloze":
@@ -368,7 +392,7 @@ export default function MarathonPage() {
               form: current.task.expected,
               hint: current.task.template.governor,
             }}
-            onNext={(v) => next(v !== "wrong")}
+            onNext={(v) => next(v !== "wrong", v === "correct")}
           />
         );
       case "lesson-choice":
@@ -445,9 +469,11 @@ export default function MarathonPage() {
           </div>
         )}
 
+        <SessionBanners result={null} strictBlocked={strictBlocked} />
+
         {task && (
           <div
-            key={step}
+            key={`${step}:${attempt}`}
             ref={cardRef}
             className="card-enter mt-4 rounded-2xl bg-surface p-6 shadow-sm"
           >
@@ -457,7 +483,17 @@ export default function MarathonPage() {
 
         {/* интервалы повторений марафон не трогает — удержания и строгого режима тут нет */}
         {state.phase === "ready" && (
-          <SessionSettings settings={settings} onChange={updateSettings} />
+          <SessionSettings
+            settings={settings}
+            onChange={updateSettings}
+            strict={{
+              value: strict,
+              onChange: (on) => {
+                setStrict(on);
+                saveStrictMode(on);
+              },
+            }}
+          />
         )}
       </div>
     </main>

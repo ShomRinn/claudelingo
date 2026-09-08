@@ -7,9 +7,9 @@ import { activeProgramId } from "@/lib/activeProgram";
 import { doneChapterIds, learnerWords } from "@/lib/learnerWords";
 import { programCoveredKeys } from "@/lib/coverage";
 import { doneLessonExercises } from "@/lib/lessonPool";
+import { isLearned } from "@/lib/learned";
 
-/** Выучено = стабильность от месяца в state review. */
-const LEARNED_STABILITY_DAYS = 30;
+
 
 /** PostgREST типизирует many-to-one embed как массив — разворачиваем оба вида. */
 function embeddedTitle(chapter: unknown): string | null {
@@ -53,8 +53,7 @@ export async function GET(req: NextRequest) {
     from_lesson: !topic?.trim() && Boolean(embeddedTitle(chapter)),
   }));
   const now = Date.now();
-  const isLearned = (w: (typeof all)[number]) =>
-    w.state === "review" && (w.stability ?? 0) >= LEARNED_STABILITY_DAYS;
+
   const due = all.filter((w) => new Date(w.due_at).getTime() <= now);
 
   const stats = {
