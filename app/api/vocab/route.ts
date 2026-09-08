@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
   const { data, error } = await supabase
     .from("words")
     .select(
-      "id, lemma, ru, example, audio_path, pos, morphology, state, stability, difficulty, reps, lapses, due_at, last_review, topic, chapter_id, program_id, chapter:chapters(title)",
+      "id, lemma, ru, example, audio_path, pos, morphology, state, stability, difficulty, reps, lapses, due_at, last_review, answers_total, answers_correct, correct_streak, topic, chapter_id, program_id, chapter:chapters(title)",
     )
     .eq("program_id", programId ?? 0)
     .order("due_at");

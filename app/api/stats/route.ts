@@ -32,7 +32,7 @@ export async function GET() {
     supabase.from("mined_cards").select("created_at"),
     supabase
       .from("words")
-      .select("created_at, state, stability, chapter_id, program_id")
+      .select("created_at, state, stability, answers_total, answers_correct, correct_streak, chapter_id, program_id")
       .eq("program_id", programId ?? 0),
   ]);
   const firstError =

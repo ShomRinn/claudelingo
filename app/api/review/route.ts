@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { rate, type SrsCard, type SrsRating, type SrsState } from "@/lib/srs";
+import { applyAnswer, isCorrectAnswer } from "@/lib/learned";
 
 const RATINGS: SrsRating[] = ["again", "hard", "good", "easy"];
 
@@ -29,7 +30,9 @@ export async function POST(req: NextRequest) {
   const supabase = getSupabase();
   const { data: word } = await supabase
     .from("words")
-    .select("id, state, stability, difficulty, reps, lapses, learning_steps, due_at, last_review")
+    .select(
+      "id, state, stability, difficulty, reps, lapses, learning_steps, due_at, last_review, answers_total, answers_correct, correct_streak",
+    )
     .eq("id", wordId)
     .maybeSingle();
   if (!word) {
@@ -60,6 +63,8 @@ export async function POST(req: NextRequest) {
       learning_steps: next.learningSteps,
       due_at: next.dueAt.toISOString(),
       last_review: next.lastReview?.toISOString() ?? now.toISOString(),
+      // счётчики статуса «выучено»: серия и точность вместо календаря
+      ...applyAnswer(word, isCorrectAnswer(rating)),
     })
     .eq("id", wordId);
   if (updateError) {

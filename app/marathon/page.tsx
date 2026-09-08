@@ -183,6 +183,15 @@ export default function MarathonPage() {
         setStreak(0);
       }
     }
+    // первый ответ по слову идёт в счётчики «выучено» (серия и точность);
+    // расписание повторений марафон не трогает
+    if (ok !== null && firstTry && task && "word" in task) {
+      void fetch("/api/practice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ wordId: task.word.id, correct: ok }),
+      }).catch(() => null);
+    }
     // строгий режим: остаёмся на задании, пока ответ не станет точным;
     // серия уже зафиксирована первой попыткой
     if (strict && ok !== null && !exact) {

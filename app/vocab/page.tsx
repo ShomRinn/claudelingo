@@ -21,7 +21,7 @@ import { playCorrectSound } from "@/lib/sound";
 import { loadModeHistory, pickReviewMode, saveModeHistory, type ReviewMode } from "@/lib/modeScheduler";
 import { blankLemmaForm, splitExample, usefulExample } from "@/lib/wordCloze";
 import { orderFreshWords } from "@/lib/daily";
-import { isLearned } from "@/lib/learned";
+import { accuracyOf, isLearned, LEARNED_STREAK } from "@/lib/learned";
 import { scrollToTask } from "@/lib/scrollToTask";
 import {
   advanceSession,
@@ -49,9 +49,13 @@ type VocabWord = {
   audio_url: string | null;
   has_table: boolean;
   state: string;
-  /** FSRS-стабильность в днях: столько слово держится в памяти */
+  /** FSRS-стабильность в днях: по ней строится расписание повторений */
   stability: number | null;
   reps: number;
+  /** счётчики статуса «выучено»: ответы, верные ответы и серия подряд */
+  answers_total: number;
+  answers_correct: number;
+  correct_streak: number;
   topic: string;
 };
 
@@ -1024,8 +1028,9 @@ export default function VocabPage() {
             </h2>
             <p className="mt-1 text-xs text-foreground/60">
               Сюда попадают слова пройденных глав и импортированных колод. «Выучено» —
-              слово держится в памяти месяц и дольше: столько показывает расчёт
-              интервалов после твоих верных ответов.
+              {" "}
+              {LEARNED_STREAK} верных ответов подряд при точности от 80%: считается сама
+              учёба, а не дни в календаре, так что за один заход можно дойти до статуса.
             </p>
             <ul className="mt-3 divide-y divide-foreground/10">
               {[...state.all]
@@ -1055,6 +1060,12 @@ export default function VocabPage() {
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-2 text-xs">
+                        {w.answers_total > 0 && !isLearned(w) && (
+                          <span className="text-foreground/50">
+                            серия {w.correct_streak}/{LEARNED_STREAK} ·{" "}
+                            {Math.round(accuracyOf(w) * 100)}%
+                          </span>
+                        )}
                         <span className="text-foreground/50">{dueLabel}</span>
                         <span className={`rounded-full px-2 py-0.5 font-medium ${badge.cls}`}>
                           {badge.text}
