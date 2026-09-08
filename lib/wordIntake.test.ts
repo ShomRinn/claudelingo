@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   buildDailySession,
-  DAILY_FRESH_RESERVE,
   hasClozeExample,
   orderFreshWords,
+  planSessionWords,
+  WORDS_IN_PROGRESS_OPTIONS,
   type DailyWord,
 } from "./daily";
 import { GRADUATION_MODES } from "./session";
@@ -26,9 +27,24 @@ function word(id: number, topic: string, over: Partial<DailyWord> = {}): DailyWo
     audioUrl: `https://x/${id}.mp3`,
     state: "new",
     reps: 0,
+    answers_total: 0,
+    answers_correct: 0,
+    correct_streak: 0,
     topic,
     ...over,
   };
+}
+
+/** Слово в работе: отвечали, но до статуса «выучено» ещё далеко. */
+function started(id: number, topic: string, over: Partial<DailyWord> = {}): DailyWord {
+  return word(id, topic, {
+    state: "review",
+    reps: 3,
+    answers_total: 3,
+    answers_correct: 2,
+    correct_streak: 1,
+    ...over,
+  });
 }
 
 describe("порядок ввода новых слов", () => {
@@ -80,29 +96,28 @@ describe("порядок ввода новых слов", () => {
   it("завал повторами не отменяет ввод новых слов", () => {
     const items = buildDailySession({
       dueWords: [
-        ...Array.from({ length: 130 }, (_, i) =>
-          word(1000 + i, "Старое", { state: "review", reps: 5 }),
-        ),
+        ...Array.from({ length: 130 }, (_, i) => started(1000 + i, "Старое")),
         ...Array.from({ length: 20 }, (_, i) => word(10 + i, "Семья")),
       ],
       mistakes: [],
       sessionSize: 25,
       coveredKeys: [],
       lessonExercises: [],
+      // мест в работе нет — новых слов и не должно быть
+      wordsInProgress: 8,
       rng: () => 0.5,
     });
     const freshIds = new Set(
       items.flatMap((i) => (i.kind === "word" && i.show.mode ? [i.show.word.id] : [])),
     );
-    expect(freshIds.size).toBeGreaterThanOrEqual(DAILY_FRESH_RESERVE);
+    expect(freshIds.size).toBe(0);
+    expect(items.some((i) => i.kind === "word")).toBe(true);
   });
 
   it("короткая сессия не жертвует повторами ради новых слов", () => {
     const items = buildDailySession({
       dueWords: [
-        ...Array.from({ length: 40 }, (_, i) =>
-          word(1000 + i, "Старое", { state: "review", reps: 5 }),
-        ),
+        ...Array.from({ length: 4 }, (_, i) => started(1000 + i, "Старое")),
         ...Array.from({ length: 20 }, (_, i) => word(10 + i, "Семья")),
       ],
       mistakes: [],
@@ -176,3 +191,102 @@ describe("пример употребления", () => {
     expect(usableExample("Čia yra kava.", "Здесь кофе.", "duona")).toBeNull();
   });
 });
+
+describe("новые слова входят по мере выучивания, а не по календарю", () => {
+  const learnedWord = (id: number, topic = "Старое") =>
+    word(id, topic, {
+      state: "review",
+      reps: 9,
+      answers_total: 9,
+      answers_correct: 9,
+      correct_streak: 9,
+    });
+
+  it("места заняты — новых слов нет", () => {
+    const plan = planSessionWords(
+      [
+        ...Array.from({ length: 8 }, (_, i) => started(100 + i, "Старое")),
+        ...Array.from({ length: 5 }, (_, i) => word(10 + i, "Семья")),
+      ],
+      { limit: 8, rng: () => 0.9 },
+    );
+    expect(plan.inProgress).toBe(8);
+    expect(plan.fresh).toHaveLength(0);
+  });
+
+  it("слово выучено — освободилось место под новое", () => {
+    const plan = planSessionWords(
+      [
+        ...Array.from({ length: 6 }, (_, i) => started(100 + i, "Старое")),
+        ...Array.from({ length: 3 }, (_, i) => learnedWord(200 + i)),
+        ...Array.from({ length: 5 }, (_, i) => word(10 + i, "Семья")),
+      ],
+      { limit: 8, rng: () => 0.9 },
+    );
+    // выученные не занимают мест: 8 − 6 = 2 свободных
+    expect(plan.inProgress).toBe(6);
+    expect(plan.fresh).toHaveLength(2);
+  });
+
+  it("лимит настраивается: 7…10 мест", () => {
+    const words = [
+      ...Array.from({ length: 5 }, (_, i) => started(100 + i, "Старое")),
+      ...Array.from({ length: 10 }, (_, i) => word(10 + i, "Семья")),
+    ];
+    for (const limit of WORDS_IN_PROGRESS_OPTIONS) {
+      expect(planSessionWords(words, { limit, rng: () => 0.9 }).fresh).toHaveLength(limit - 5);
+    }
+  });
+
+  it("повторы не упираются в расписание: когда срочные кончились, идут остальные", () => {
+    const plan = planSessionWords(
+      [
+        started(1, "Тема", { due: true }),
+        started(2, "Тема", { due: false }),
+        started(3, "Тема", { due: false }),
+      ],
+      { limit: 8, rng: () => 0.9 },
+    );
+    // все три доступны — иначе в активный день заниматься было бы нечем
+    expect(plan.reviews).toHaveLength(3);
+    // но срочное идёт первым
+    expect(plan.reviews[0].id).toBe(1);
+  });
+
+  it("выученное слово возвращается изредка, а не каждый раз", () => {
+    const words = [started(1, "Тема"), learnedWord(200), learnedWord(201)];
+    // rng ниже порога — слово на проверку взято
+    expect(planSessionWords(words, { rng: () => 0.1 }).revision).toHaveLength(1);
+    // rng выше порога — сессия без него
+    expect(planSessionWords(words, { rng: () => 0.9 }).revision).toHaveLength(0);
+
+    let withRevision = 0;
+    for (let seed = 0; seed < 200; seed++) {
+      const rng = mulberryFor(seed);
+      if (planSessionWords(words, { rng }).revision.length > 0) withRevision++;
+    }
+    // «иногда, но не часто»: примерно четверть сессий
+    expect(withRevision).toBeGreaterThan(20);
+    expect(withRevision).toBeLessThan(120);
+  });
+
+  it("нет выученных — нет и проверки", () => {
+    expect(planSessionWords([started(1, "Тема")], { rng: () => 0.01 }).revision).toHaveLength(0);
+  });
+
+  it("пустой словарь не роняет планировщик", () => {
+    const plan = planSessionWords([], { rng: () => 0.5 });
+    expect(plan).toMatchObject({ reviews: [], fresh: [], revision: [], inProgress: 0 });
+  });
+});
+
+function mulberryFor(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}

@@ -19,7 +19,7 @@ export async function GET() {
     supabase
       .from("words")
       .select(
-        "id, lemma, ru, pos, morphology, example, audio_path, state, reps, due_at, topic, chapter_id, program_id, chapter:chapters(title)",
+        "id, lemma, ru, pos, morphology, example, audio_path, state, reps, due_at, answers_total, answers_correct, correct_streak, topic, chapter_id, program_id, chapter:chapters(title)",
       )
       .eq("program_id", programId ?? 0),
     supabase
@@ -37,8 +37,9 @@ export async function GET() {
   const now = Date.now();
   const done = await doneChapterIds(supabase, programId);
   const learner = learnerWords(words ?? [], done, programId);
+  // отдаём весь словарь ученика: какие слова взять, решает планировщик —
+  // новые входят по мере выучивания, а повторы не упираются в расписание
   const dueWords: DailyWord[] = learner
-    .filter((w) => new Date(w.due_at).getTime() <= now)
     .map((w) => ({
       id: w.id,
       lemma: w.lemma,
@@ -49,6 +50,10 @@ export async function GET() {
       audioUrl: w.audio_path ? publicUrl("audio", w.audio_path) : null,
       state: w.state,
       reps: w.reps,
+      answers_total: w.answers_total,
+      answers_correct: w.answers_correct,
+      correct_streak: w.correct_streak,
+      due: new Date(w.due_at).getTime() <= now,
       // тема нужна сборщику сессии: новые слова вводятся блоками по теме
       topic: topicOf({ topic: w.topic, chapterTitle: embeddedChapterTitle(w.chapter) }),
     }));

@@ -14,8 +14,14 @@ import MatchGame from "@/components/MatchGame";
 import LetterAssemble from "@/components/LetterAssemble";
 import SpeakTask from "@/components/SpeakTask";
 import { recordingSupported } from "@/lib/speech";
-import { buildDailySession, type DailyItem, type DailyWord } from "@/lib/daily";
+import {
+  buildDailySession,
+  countInProgress,
+  type DailyItem,
+  type DailyWord,
+} from "@/lib/daily";
 import { scrollToTask } from "@/lib/scrollToTask";
+import { LEARNED_STREAK } from "@/lib/learned";
 import { loadModeHistory, saveModeHistory } from "@/lib/modeScheduler";
 import { GRADUATION_MODES } from "@/lib/session";
 import { checkEnding } from "@/lib/morph/ending";
@@ -45,6 +51,8 @@ type State =
 
 export default function DailyPage() {
   const [state, setState] = useState<State>({ phase: "loading" });
+  /** сколько слов сейчас в работе — из них видно, ждать ли новых */
+  const [inProgress, setInProgress] = useState<number | null>(null);
   const [settings, setSettings] = useState<ClientSettings>(DEFAULT_SETTINGS);
   /** передовая: первый ещё не отвеченный индекс */
   const [index, setIndex] = useState(0);
@@ -121,7 +129,9 @@ export default function DailyPage() {
       speech: recordingSupported(),
       coveredKeys: body.coveredKeys ?? [],
       lessonExercises: body.lessonExercises ?? [],
+      wordsInProgress: loadSettings().wordsInProgress,
     });
+    setInProgress(countInProgress(body.dueWords as DailyWord[]));
     const dictionary = body.dictionary ?? [];
     const ruPool = (body.dueWords as DailyWord[]).map((w) => w.ru);
     setState({ phase: "ready", items, dictionary, ruPool });
@@ -861,6 +871,14 @@ export default function DailyPage() {
           </div>
         )}
 
+        {state.phase === "ready" && inProgress !== null && inProgress >= settings.wordsInProgress && (
+          <p className="mt-6 rounded-2xl bg-surface p-4 text-sm text-foreground/70 shadow-sm">
+            Новых слов пока не будет: в работе {inProgress} при {settings.wordsInProgress} местах.
+            Доведи слова до «выучено» — {LEARNED_STREAK} верных подряд при точности от 80%, — и
+            новые войдут сами. Мест можно добавить ниже.
+          </p>
+        )}
+
         {state.phase === "ready" && (
           <SessionSettings
             settings={settings}
@@ -873,6 +891,7 @@ export default function DailyPage() {
               },
             }}
             showRetention
+            showWordsInProgress
             sessionSize={{
               value: settings.dailySize,
               options: [15, 25, 40],

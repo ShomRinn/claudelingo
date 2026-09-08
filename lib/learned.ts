@@ -15,6 +15,12 @@
 export const LEARNED_STREAK = 5;
 /** И доля верных ответов не ниже этой. */
 export const LEARNED_ACCURACY = 0.8;
+/**
+ * Длинная серия засчитывается и без точности: ранние ошибки не должны
+ * держать слово в работе вечно. Слово с историей 1/3 никогда не дотянет
+ * до 80%, но десять верных подряд — это и есть выученное слово.
+ */
+export const LEARNED_STREAK_STRONG = 10;
 
 export type LearnableWord = {
   answers_total?: number | null;
@@ -30,9 +36,28 @@ export function accuracyOf(word: LearnableWord): number {
 }
 
 export function isLearned(word: LearnableWord): boolean {
-  return (
-    (word.correct_streak ?? 0) >= LEARNED_STREAK && accuracyOf(word) >= LEARNED_ACCURACY
-  );
+  const streak = word.correct_streak ?? 0;
+  if (streak >= LEARNED_STREAK_STRONG) return true;
+  return streak >= LEARNED_STREAK && accuracyOf(word) >= LEARNED_ACCURACY;
+}
+
+/** Сколько верных подряд осталось до статуса «выучено». */
+export function streakToLearn(word: LearnableWord): number {
+  if (isLearned(word)) return 0;
+  const streak = word.correct_streak ?? 0;
+  const byAccuracy =
+    accuracyOf(word) >= LEARNED_ACCURACY ? LEARNED_STREAK - streak : Number.POSITIVE_INFINITY;
+  // с плохой историей путь один — длинная серия; но точность растёт вместе с ней
+  let simulated = { ...word };
+  for (let i = 1; i <= LEARNED_STREAK_STRONG; i++) {
+    simulated = {
+      answers_total: (simulated.answers_total ?? 0) + 1,
+      answers_correct: (simulated.answers_correct ?? 0) + 1,
+      correct_streak: (simulated.correct_streak ?? 0) + 1,
+    };
+    if (isLearned(simulated)) return Math.min(byAccuracy, i);
+  }
+  return byAccuracy;
 }
 
 /**

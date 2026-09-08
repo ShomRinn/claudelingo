@@ -6,6 +6,8 @@ import {
   isLearned,
   LEARNED_ACCURACY,
   LEARNED_STREAK,
+  LEARNED_STREAK_STRONG,
+  streakToLearn,
 } from "./learned";
 
 /**
@@ -59,5 +61,29 @@ describe("учёт ответа", () => {
     for (let i = 0; i < LEARNED_STREAK; i++) w = applyAnswer(w, true);
     expect(w.correct_streak).toBe(LEARNED_STREAK);
     expect(isLearned(w)).toBe(true);
+  });
+});
+
+describe("длинная серия вместо точности", () => {
+  it("десять верных подряд засчитываются при любой ранней истории", () => {
+    // слово с провальным началом: много ошибок, но теперь десять подряд верно
+    const bad = { answers_total: 20, answers_correct: 12, correct_streak: 10 };
+    expect(accuracyOf(bad)).toBeLessThan(LEARNED_ACCURACY);
+    expect(isLearned(bad)).toBe(true);
+  });
+
+  it("девяти подряд при низкой точности ещё не хватает", () => {
+    expect(isLearned({ answers_total: 20, answers_correct: 11, correct_streak: 9 })).toBe(false);
+  });
+
+  it("считает, сколько верных подряд осталось", () => {
+    expect(streakToLearn({ answers_total: 5, answers_correct: 5, correct_streak: 5 })).toBe(0);
+    // точность хорошая — нужен обычный порог
+    expect(streakToLearn({ answers_total: 4, answers_correct: 4, correct_streak: 2 })).toBe(3);
+    // точность провальная — путь через длинную серию
+    const bad = { answers_total: 3, answers_correct: 1, correct_streak: 0 };
+    const need = streakToLearn(bad);
+    expect(need).toBeGreaterThan(LEARNED_STREAK);
+    expect(need).toBeLessThanOrEqual(LEARNED_STREAK_STRONG);
   });
 });

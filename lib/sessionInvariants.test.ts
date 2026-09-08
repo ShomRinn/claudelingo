@@ -26,6 +26,9 @@ function paradigm(stem: string): Record<string, string> {
 }
 
 function word(id: number): DailyWord & MarathonWord {
+  // разный прогресс: новые, начатые и уже выученные — все ветки планировщика
+  const answers = id % 5 === 0 ? 0 : (id % 4) + 1;
+  const learned = id % 7 === 0;
   return {
     id,
     lemma: id % 4 === 0 ? `žodis${id} / žodė${id}` : `žodis${id}`,
@@ -36,6 +39,10 @@ function word(id: number): DailyWord & MarathonWord {
     audioUrl: id % 2 === 1 ? `https://x/${id}.mp3` : null,
     state: id % 5 === 0 ? "new" : "review",
     reps: id % 5,
+    answers_total: learned ? 9 : answers,
+    answers_correct: learned ? 9 : Math.max(0, answers - 1),
+    correct_streak: learned ? 9 : Math.max(0, answers - 1),
+    due: id % 3 !== 0,
   };
 }
 
@@ -110,6 +117,7 @@ describe("инварианты сборки сессий", () => {
         speech: seed % 2 === 0,
         coveredKeys: seed % 3 === 0 ? [] : ["ko", "dgs"],
         lessonExercises: LESSONS,
+        wordsInProgress: 7 + (seed % 4),
         rng: mulberry(seed),
       });
       expect(items.length).toBeLessThanOrEqual(25 + 2); // extras не взрывают размер
@@ -185,5 +193,74 @@ describe("инварианты сборки сессий", () => {
     expect(
       nextMarathonTask({ words: [], ruPool: [], speech: false, step: 0, rng: mulberry(1) }),
     ).toBeNull();
+  });
+});
+
+describe("инварианты ввода слов", () => {
+  it("500 сборок: лимит слов в работе не превышается", () => {
+    for (let seed = 0; seed < 500; seed++) {
+      const limit = 7 + (seed % 4);
+      const items = buildDailySession({
+        dueWords: WORDS,
+        mistakes: [],
+        sessionSize: 15 + (seed % 3) * 10,
+        speech: seed % 2 === 0,
+        coveredKeys: [],
+        lessonExercises: LESSONS,
+        wordsInProgress: limit,
+        rng: mulberry(seed),
+      });
+      const introduced = new Set(
+        items.flatMap((i) => (i.kind === "word" && i.show.mode ? [i.show.word.id] : [])),
+      );
+      const inProgress = WORDS.filter(
+        (w) => (w.answers_total ?? 0) > 0 && (w.correct_streak ?? 0) < 5,
+      ).length;
+      // новые входят только на свободные места
+      expect(introduced.size).toBeLessThanOrEqual(Math.max(0, limit - inProgress));
+    }
+  });
+
+  it("выученные не занимают мест и возвращаются лишь изредка", () => {
+    let sessionsWithLearned = 0;
+    const learnedIds = new Set(
+      WORDS.filter((w) => (w.correct_streak ?? 0) >= 5 && (w.answers_total ?? 0) > 0).map(
+        (w) => w.id,
+      ),
+    );
+    expect(learnedIds.size).toBeGreaterThan(0);
+    for (let seed = 0; seed < 200; seed++) {
+      const items = buildDailySession({
+        dueWords: WORDS,
+        mistakes: [],
+        sessionSize: 25,
+        coveredKeys: [],
+        lessonExercises: LESSONS,
+        wordsInProgress: 8,
+        rng: mulberry(seed),
+      });
+      const learnedShown = items.filter(
+        (i) => i.kind === "word" && learnedIds.has(i.show.word.id),
+      ).length;
+      expect(learnedShown).toBeLessThanOrEqual(1); // максимум одно за сессию
+      if (learnedShown > 0) sessionsWithLearned++;
+    }
+    // «иногда, но не часто»
+    expect(sessionsWithLearned).toBeGreaterThan(10);
+    expect(sessionsWithLearned).toBeLessThan(120);
+  });
+
+  it("сессия не пустеет, когда срочных повторов не осталось", () => {
+    const noneDue = WORDS.map((w) => ({ ...w, due: false }));
+    const items = buildDailySession({
+      dueWords: noneDue,
+      mistakes: [],
+      sessionSize: 25,
+      coveredKeys: [],
+      lessonExercises: [],
+      wordsInProgress: 8,
+      rng: mulberry(3),
+    });
+    expect(items.filter((i) => i.kind === "word").length).toBeGreaterThan(0);
   });
 });

@@ -20,8 +20,14 @@ import { buildTranslationChoice } from "@/lib/choiceOptions";
 import { playCorrectSound } from "@/lib/sound";
 import { loadModeHistory, pickReviewMode, saveModeHistory, type ReviewMode } from "@/lib/modeScheduler";
 import { blankLemmaForm, splitExample, usefulExample } from "@/lib/wordCloze";
-import { orderFreshWords } from "@/lib/daily";
-import { accuracyOf, isLearned, LEARNED_STREAK } from "@/lib/learned";
+import { planSessionWords, type DailyWord } from "@/lib/daily";
+import {
+  accuracyOf,
+  isLearned,
+  LEARNED_STREAK,
+  LEARNED_STREAK_STRONG,
+  streakToLearn,
+} from "@/lib/learned";
 import { scrollToTask } from "@/lib/scrollToTask";
 import {
   advanceSession,
@@ -62,6 +68,26 @@ type VocabWord = {
 
 
 type Show = ShowItem<VocabWord> & { schedMode?: ReviewMode };
+
+/** Карточка словаря в терминах планировщика сессии. */
+function toPlanWord(w: VocabWord & { due_at?: string }): DailyWord {
+  return {
+    id: w.id,
+    lemma: w.lemma,
+    ru: w.ru,
+    pos: null,
+    morphology: null,
+    example: w.example,
+    audioUrl: w.audio_url,
+    state: w.state,
+    reps: w.reps,
+    answers_total: w.answers_total,
+    answers_correct: w.answers_correct,
+    correct_streak: w.correct_streak,
+    due: w.due_at ? new Date(w.due_at).getTime() <= Date.now() : true,
+    topic: w.topic,
+  };
+}
 
 type VocabStats = {
   total: number;
@@ -163,16 +189,24 @@ function scheduleModes(queue: Show[]): Show[] {
   );
 }
 
-/** Свежая градуированная очередь: новые слова — тройками показов (п.50). */
-function freshQueue(due: VocabWord[]): Session<Show> {
-  const fresh = due.filter((w) => w.state === "new");
-  const reviews = due.filter((w) => w.state !== "new");
-  // новые слова — связным блоком одной темы, а не вперемешку по словарю
-  const ordered = orderFreshWords(fresh, reviews);
-  return { queue: scheduleModes(buildGraduatedQueue(reviews, ordered)), relearningIds: [] };
+/**
+ * Свежая градуированная очередь. Новые слова входят по мере выучивания
+ * прежних (не по календарю), а выученное изредка возвращается на проверку.
+ */
+function freshQueue(due: VocabWord[], limit: number): Session<Show> {
+  const plan = planSessionWords(due.map(toPlanWord), { limit });
+  const byId = new Map(due.map((w) => [w.id, w]));
+  const pick = (list: { id: number }[]) =>
+    list.map((w) => byId.get(w.id)).filter((w): w is VocabWord => Boolean(w));
+  return {
+    queue: scheduleModes(
+      buildGraduatedQueue([...pick(plan.reviews), ...pick(plan.revision)], pick(plan.fresh)),
+    ),
+    relearningIds: [],
+  };
 }
 
-function restoreSession(due: VocabWord[]): Session<Show> {
+function restoreSession(due: VocabWord[], limit: number): Session<Show> {
   try {
     const raw = localStorage.getItem(SESSION_STORAGE_KEY);
     if (raw) {
@@ -196,9 +230,14 @@ function restoreSession(due: VocabWord[]): Session<Show> {
           restored.filter((s) => s.mode !== null).map((s) => s.word.id),
         );
         const leftovers = due.filter((w) => !restoredWordIds.has(w.id));
+        // добираем только то, что разрешает лимит слов в работе
+        const plan = planSessionWords(leftovers.map(toPlanWord), { limit });
+        const leftoverById = new Map(leftovers.map((w) => [w.id, w]));
+        const pick = (list: { id: number }[]) =>
+          list.map((w) => leftoverById.get(w.id)).filter((w): w is VocabWord => Boolean(w));
         const appended = buildGraduatedQueue(
-          leftovers.filter((w) => w.state !== "new"),
-          leftovers.filter((w) => w.state === "new"),
+          pick(plan.reviews),
+          pick(plan.fresh),
           undefined,
           Math.max(0, NEW_WORDS_PER_SESSION - restoredFresh.size),
         );
@@ -214,7 +253,7 @@ function restoreSession(due: VocabWord[]): Session<Show> {
   } catch {
     // битые данные — начинаем свежую сессию
   }
-  return freshQueue(due);
+  return freshQueue(due, limit);
 }
 
 const VERDICT_TEXT: Record<TypedVerdict, { text: string; classes: string }> = {
@@ -383,7 +422,7 @@ export default function VocabPage() {
     for (const w of due) if (!topics.includes(w.topic)) topics.push(w.topic);
     setState({
       phase: "ready",
-      session: restoreSession(filterByTopic(due, topic)),
+      session: restoreSession(filterByTopic(due, topic), loadSettings().wordsInProgress),
       stats: body.stats,
       due,
       all,
@@ -410,7 +449,7 @@ export default function VocabPage() {
     setState({
       ...state,
       topic,
-      session: freshQueue(filterByTopic(state.due, topic)),
+      session: freshQueue(filterByTopic(state.due, topic), settings.wordsInProgress),
     });
     setAnsweredCount(0);
   }
@@ -1029,8 +1068,9 @@ export default function VocabPage() {
             <p className="mt-1 text-xs text-foreground/60">
               Сюда попадают слова пройденных глав и импортированных колод. «Выучено» —
               {" "}
-              {LEARNED_STREAK} верных ответов подряд при точности от 80%: считается сама
-              учёба, а не дни в календаре, так что за один заход можно дойти до статуса.
+              {LEARNED_STREAK} верных ответов подряд при точности от 80% (или{" "}
+              {LEARNED_STREAK_STRONG} подряд, если раньше были ошибки): считается сама
+              учёба, а не дни в календаре, так что дойти можно за один заход.
             </p>
             <ul className="mt-3 divide-y divide-foreground/10">
               {[...state.all]
@@ -1062,7 +1102,7 @@ export default function VocabPage() {
                       <div className="flex shrink-0 items-center gap-2 text-xs">
                         {w.answers_total > 0 && !isLearned(w) && (
                           <span className="text-foreground/50">
-                            серия {w.correct_streak}/{LEARNED_STREAK} ·{" "}
+                            ещё {streakToLearn(w)} верных подряд ·{" "}
                             {Math.round(accuracyOf(w) * 100)}%
                           </span>
                         )}
@@ -1091,6 +1131,7 @@ export default function VocabPage() {
                 },
               }}
               showRetention
+              showWordsInProgress
             />
             <div className="mt-3 flex justify-center gap-6 text-xs text-foreground/70">
               <label className="flex cursor-pointer items-center gap-1.5">

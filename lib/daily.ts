@@ -12,6 +12,7 @@ import { pickTransformTasks, type TransformTask } from "./morph/transform";
 import { pickClozeTasks, type ClozeTask } from "./morph/cloze";
 import { isFormKeyCovered } from "./morph/covered";
 import { blankLemmaForm, splitExample } from "./wordCloze";
+import { isLearned, type LearnableWord } from "./learned";
 import type { LessonPoolExercise } from "./lessonPool";
 import type { MistakeLike } from "./mistakeRouting";
 
@@ -20,14 +21,78 @@ import type { MistakeLike } from "./mistakeRouting";
  * FSRS + очередь ошибок + грамматические дриллы, вплетённые друг в друга.
  */
 
-export type DailyWord = FormWord & {
-  audioUrl: string | null;
-  example: string | null;
-  state: string;
-  reps: number;
-  /** тема слова: новые слова вводятся связными блоками, а не вразнобой */
-  topic?: string | null;
+export type DailyWord = FormWord &
+  LearnableWord & {
+    audioUrl: string | null;
+    example: string | null;
+    state: string;
+    reps: number;
+    /** тема слова: новые слова вводятся связными блоками, а не вразнобой */
+    topic?: string | null;
+    /** подошёл срок повторения по расписанию FSRS */
+    due?: boolean;
+  };
+
+/** Сколько слов держим в работе одновременно (новые входят по мере выучивания). */
+export const WORDS_IN_PROGRESS_OPTIONS = [7, 8, 9, 10] as const;
+export const DEFAULT_WORDS_IN_PROGRESS = 8;
+/** Как часто в сессию подмешивается уже выученное слово — на проверку. */
+export const REVISION_CHANCE = 0.25;
+
+/** Слов, начатых но ещё не выученных: они занимают места под новые. */
+export function countInProgress(words: LearnableWord[]): number {
+  return words.filter((w) => (w.answers_total ?? 0) > 0 && !isLearned(w)).length;
+}
+
+export type SessionWordPlan<T> = {
+  /** слова в работе: сначала те, у кого подошёл срок */
+  reviews: T[];
+  /** новые слова — только пока в работе есть свободные места */
+  fresh: T[];
+  /** выученное слово на перепроверку (0 или 1) */
+  revision: T[];
+  /** сколько слов сейчас в работе и каков лимит — для подсказки в интерфейсе */
+  inProgress: number;
+  limit: number;
 };
+
+/**
+ * Что берём в сессию.
+ *
+ * Новые слова не привязаны к календарю и не выдаются пачкой «столько-то в
+ * день»: они входят по мере того, как прежние доучиваются. Пока в работе
+ * занято `limit` мест, новых не будет; выучил слово — освободилось место.
+ * Повторы тоже не упираются в расписание: сперва идут слова, которым срок
+ * подошёл, а когда они кончились (сидишь весь день), добираем остальные из
+ * работы — иначе заниматься было бы нечем.
+ */
+export function planSessionWords<T extends DailyWord>(
+  words: T[],
+  options: { limit?: number; rng?: () => number } = {},
+): SessionWordPlan<T> {
+  const rng = options.rng ?? Math.random;
+  const limit = options.limit ?? DEFAULT_WORDS_IN_PROGRESS;
+  const learned = words.filter((w) => isLearned(w));
+  const inProgress = words.filter((w) => (w.answers_total ?? 0) > 0 && !isLearned(w));
+  const fresh = words.filter((w) => (w.answers_total ?? 0) === 0);
+
+  // сначала просроченные по расписанию, следом остальные из работы
+  const reviews = [
+    ...shuffle(inProgress.filter((w) => w.due !== false), rng),
+    ...shuffle(inProgress.filter((w) => w.due === false), rng),
+  ];
+
+  const freeSlots = Math.max(0, limit - inProgress.length);
+  const freshOrdered = orderFreshWords(fresh, inProgress).slice(0, freeSlots);
+
+  // выученное слово изредка возвращается: проверить, что оно держится
+  const revision =
+    learned.length > 0 && rng() < REVISION_CHANCE
+      ? [[...learned].sort((a, b) => (a.answers_total ?? 0) - (b.answers_total ?? 0))[0]]
+      : [];
+
+  return { reviews, fresh: freshOrdered, revision, inProgress: inProgress.length, limit };
+}
 
 /** Есть ли пример, в котором слово реально находится (для cloze-режима). */
 export function hasClozeExample(word: DailyWord): boolean {
@@ -144,6 +209,8 @@ export function buildDailySession(args: {
   coveredKeys?: string[];
   /** упражнения уроков пройденных глав (конструкции и фразы) */
   lessonExercises?: LessonPoolExercise[];
+  /** сколько слов держим в работе одновременно (новые входят по мере выучивания) */
+  wordsInProgress?: number;
   rng?: () => number;
 }): DailyItem[] {
   const rng = args.rng ?? Math.random;
@@ -221,32 +288,30 @@ export function buildDailySession(args: {
     ...lessonItems,
   ];
   const wordBudget = Math.max(0, args.sessionSize - extraItems.length);
-  const fresh = args.dueWords.filter((w) => w.state === "new");
-  const started = args.dueWords.filter((w) => w.state !== "new");
-  const reviews = shuffle(started, rng);
-  // место под новые слова резервируется ДО повторов: иначе очередь
-  // просроченных карточек не пускает в сессию ни одного нового слова.
-  // Но резерв не забирает больше половины показов: в короткой сессии
-  // повторы важнее знакомства с новым.
+  const plan = planSessionWords(args.dueWords, { limit: args.wordsInProgress, rng });
+  // новым словам место резервируется ДО повторов: иначе очередь повторов
+  // забирает всю сессию и добавленная колода не начинает учиться. Но резерв
+  // не берёт больше половины показов — в короткой сессии повторы важнее.
   const freshByBudget = Math.floor(wordBudget / SHOWS_PER_NEW_WORD);
   const reservedWords = Math.min(
-    fresh.length,
+    plan.fresh.length,
     DAILY_FRESH_RESERVE,
     freshByBudget,
     Math.max(1, Math.floor(freshByBudget / 2)),
   );
+  const revisionCount = Math.min(plan.revision.length, wordBudget > 4 ? 1 : 0);
   const reviewCount = Math.min(
-    reviews.length,
-    Math.max(0, wordBudget - reservedWords * SHOWS_PER_NEW_WORD),
+    plan.reviews.length,
+    Math.max(0, wordBudget - revisionCount - reservedWords * SHOWS_PER_NEW_WORD),
   );
   const freshCount = Math.min(
-    Math.floor(Math.max(0, wordBudget - reviewCount) / SHOWS_PER_NEW_WORD),
+    Math.floor(Math.max(0, wordBudget - revisionCount - reviewCount) / SHOWS_PER_NEW_WORD),
     NEW_WORDS_PER_SESSION,
-    fresh.length,
+    plan.fresh.length,
   );
   const shows: DailyShow[] = buildGraduatedQueue(
-    reviews.slice(0, reviewCount),
-    orderFreshWords(fresh, started).slice(0, freshCount),
+    [...plan.reviews.slice(0, reviewCount), ...plan.revision.slice(0, revisionCount)],
+    plan.fresh.slice(0, freshCount),
   ).map((s) =>
     s.mode
       ? s

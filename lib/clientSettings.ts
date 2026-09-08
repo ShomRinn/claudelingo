@@ -13,6 +13,8 @@ export type ClientSettings = {
   desiredRetention: number;
   /** размер ежедневной сессии */
   dailySize: number;
+  /** сколько слов держим в работе: новые входят по мере выучивания */
+  wordsInProgress: number;
   /** направление карточек ручного режима «Ввод» (шаг 60) */
   cardDirection: "mixed" | "lt_ru" | "ru_lt";
   /** голос озвучки фраз: george (основной) или sarah */
@@ -33,6 +35,7 @@ export const DEFAULT_SETTINGS: ClientSettings = {
   recallSeconds: 4,
   desiredRetention: 0.9,
   dailySize: 25,
+  wordsInProgress: 8,
   cardDirection: "mixed",
   ttsVoice: "george",
   theme: "system",
@@ -59,6 +62,9 @@ export function mergeSettings(raw: unknown): ClientSettings {
   }
   if (typeof r.dailySize === "number" && [15, 25, 40].includes(r.dailySize)) {
     out.dailySize = r.dailySize;
+  }
+  if (typeof r.wordsInProgress === "number" && r.wordsInProgress >= 7 && r.wordsInProgress <= 10) {
+    out.wordsInProgress = r.wordsInProgress;
   }
   if (r.cardDirection === "mixed" || r.cardDirection === "lt_ru" || r.cardDirection === "ru_lt") {
     out.cardDirection = r.cardDirection;

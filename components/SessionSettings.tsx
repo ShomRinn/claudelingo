@@ -3,6 +3,7 @@
 import { StrictToggle } from "./SessionNav";
 import { playSample } from "@/lib/sound";
 import type { ClientSettings } from "@/lib/clientSettings";
+import { WORDS_IN_PROGRESS_OPTIONS } from "@/lib/daily";
 
 /**
  * Настройки занятия — один и тот же блок для всех режимов, где есть
@@ -19,6 +20,8 @@ type Props = {
   showRetention?: boolean;
   /** размер сессии — только у тренировки дня */
   sessionSize?: { value: number; options: number[]; onChange: (n: number) => void };
+  /** сколько слов учим одновременно — там, где вводятся новые слова */
+  showWordsInProgress?: boolean;
 };
 
 export default function SessionSettings({
@@ -27,6 +30,7 @@ export default function SessionSettings({
   strict,
   showRetention = false,
   sessionSize,
+  showWordsInProgress = false,
 }: Props) {
   return (
     <div className="mt-8 space-y-3 rounded-2xl bg-surface p-4 text-sm shadow-sm">
@@ -73,6 +77,28 @@ export default function SessionSettings({
         </div>
       )}
 
+      {showWordsInProgress && (
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-foreground/70">Слов в работе одновременно</span>
+          <span className="flex gap-1">
+            {WORDS_IN_PROGRESS_OPTIONS.map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => onChange({ wordsInProgress: n })}
+                className={`rounded-lg px-3 py-1.5 ${
+                  settings.wordsInProgress === n
+                    ? "bg-accent font-medium text-accent-ink"
+                    : "bg-foreground/5 text-foreground/70 hover:bg-foreground/10"
+                }`}
+              >
+                {n}
+              </button>
+            ))}
+          </span>
+        </div>
+      )}
+
       {sessionSize && (
         <div className="flex items-center justify-between gap-3">
           <span className="text-foreground/70">Размер сессии</span>
@@ -93,6 +119,13 @@ export default function SessionSettings({
             ))}
           </span>
         </div>
+      )}
+
+      {showWordsInProgress && (
+        <p className="text-xs text-foreground/50">
+          Новые слова входят по мере того, как прежние доучиваются до «выучено», —
+          дни тут ни при чём.
+        </p>
       )}
 
       {showRetention && (
