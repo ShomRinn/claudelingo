@@ -230,11 +230,16 @@ function restoreSession(due: VocabWord[], limit: number): Session<Show> {
           restored.filter((s) => s.mode !== null).map((s) => s.word.id),
         );
         const leftovers = due.filter((w) => !restoredWordIds.has(w.id));
-        // добираем только то, что разрешает лимит слов в работе
-        const plan = planSessionWords(leftovers.map(toPlanWord), { limit });
+        // лимит считаем по всему словарю, включая слова уже в очереди:
+        // иначе каждое восстановление сессии добирало новые сверх лимита
+        const plan = planSessionWords(due.map(toPlanWord), { limit });
+        const leftoverIds = new Set(leftovers.map((w) => w.id));
         const leftoverById = new Map(leftovers.map((w) => [w.id, w]));
         const pick = (list: { id: number }[]) =>
-          list.map((w) => leftoverById.get(w.id)).filter((w): w is VocabWord => Boolean(w));
+          list
+            .filter((w) => leftoverIds.has(w.id))
+            .map((w) => leftoverById.get(w.id))
+            .filter((w): w is VocabWord => Boolean(w));
         const appended = buildGraduatedQueue(
           pick(plan.reviews),
           pick(plan.fresh),
@@ -414,15 +419,18 @@ export default function VocabPage() {
     let topic = "all";
     try {
       const saved = localStorage.getItem(TOPIC_STORAGE_KEY);
-      if (saved && (saved === "all" || due.some((w) => w.topic === saved))) topic = saved;
+      if (saved && (saved === "all" || all.some((w) => w.topic === saved))) topic = saved;
     } catch {
       // недоступный localStorage — учим все темы
     }
     const topics: string[] = [];
-    for (const w of due) if (!topics.includes(w.topic)) topics.push(w.topic);
+    for (const w of all) if (!topics.includes(w.topic)) topics.push(w.topic);
     setState({
       phase: "ready",
-      session: restoreSession(filterByTopic(due, topic), loadSettings().wordsInProgress),
+      // планировщику нужен весь словарь, а не только просроченные слова:
+      // иначе отвеченное слово уходит в будущее, пропадает из вида — и
+      // сессия каждый раз добирает новые сверх лимита слов в работе
+      session: restoreSession(filterByTopic(all, topic), loadSettings().wordsInProgress),
       stats: body.stats,
       due,
       all,
@@ -449,7 +457,7 @@ export default function VocabPage() {
     setState({
       ...state,
       topic,
-      session: freshQueue(filterByTopic(state.due, topic), settings.wordsInProgress),
+      session: freshQueue(filterByTopic(state.all, topic), settings.wordsInProgress),
     });
     setAnsweredCount(0);
   }

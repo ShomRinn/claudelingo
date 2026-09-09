@@ -290,3 +290,33 @@ function mulberryFor(seed: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+describe("отвеченные слова не исчезают из-под лимита", () => {
+  it("слово, ушедшее по расписанию вперёд, всё равно занимает место", () => {
+    // ровно тот случай, что ломал словарь: ответил — due уехал в будущее
+    const answered = Array.from({ length: 8 }, (_, i) =>
+      started(100 + i, "Старое", { due: false }),
+    );
+    const fresh = Array.from({ length: 10 }, (_, i) => word(10 + i, "Семья"));
+    const plan = planSessionWords([...answered, ...fresh], { limit: 8, rng: () => 0.9 });
+    expect(plan.inProgress).toBe(8);
+    expect(plan.fresh).toHaveLength(0);
+    // и сами слова остаются доступны для повторения
+    expect(plan.reviews).toHaveLength(8);
+  });
+
+  it("несколько подряд сессий не раздувают число слов в работе", () => {
+    let words: DailyWord[] = Array.from({ length: 30 }, (_, i) => word(10 + i, "Семья"));
+    for (let session = 0; session < 6; session++) {
+      const plan = planSessionWords(words, { limit: 8, rng: () => 0.9 });
+      // «проходим» сессию: новые получают ответ и уезжают по расписанию
+      const answeredIds = new Set(plan.fresh.map((w) => w.id));
+      words = words.map((w) =>
+        answeredIds.has(w.id)
+          ? { ...w, due: false, answers_total: 1, answers_correct: 1, correct_streak: 1 }
+          : w,
+      );
+      expect(planSessionWords(words, { limit: 8, rng: () => 0.9 }).inProgress).toBeLessThanOrEqual(8);
+    }
+  });
+});
