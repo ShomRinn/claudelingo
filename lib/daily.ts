@@ -322,6 +322,7 @@ export function buildDailySession(args: {
             lastMode: history[s.word.id] ?? null,
             hasAudio: Boolean(s.word.audioUrl),
             hasCloze: hasClozeExample(s.word),
+            seed: s.word.id,
           }),
         },
   );

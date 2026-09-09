@@ -22,6 +22,8 @@ export type ModeContext = {
   hasAudio: boolean;
   /** есть пример, в котором находится слово (для cloze) */
   hasCloze: boolean;
+  /** id слова: разводит слова с одинаковым числом повторов по разным режимам */
+  seed?: number;
 };
 
 /** Доступные слову режимы (без недоступных материалов). */
@@ -34,15 +36,20 @@ export function availableModes(ctx: Pick<ModeContext, "hasAudio" | "hasCloze">):
 }
 
 /**
- * Режим следующего показа: детерминированная ротация по reps,
- * последний использованный режим исключается.
+ * Режим следующего показа: ротация по reps со сдвигом на слово.
+ *
+ * Без сдвига все слова с одинаковым числом повторов получали один и тот
+ * же режим — а в свежей колоде повторов у всех поровну, и сессия
+ * вырождалась в десяток одинаковых «впиши перевод» подряд. Сдвиг по id
+ * разводит слова между форматами, а ротация по reps по-прежнему ведёт
+ * каждое слово через все доступные форматы по мере повторений.
  */
 export function pickReviewMode(ctx: ModeContext): ReviewMode {
   const modes = availableModes(ctx);
-  // ротация по кругу гарантирует покрытие; совпадение с последним — сдвиг
-  const candidate = modes[ctx.reps % modes.length];
+  const shift = ((ctx.seed ?? 0) % modes.length + modes.length) % modes.length;
+  const candidate = modes[(ctx.reps + shift) % modes.length];
   if (candidate !== ctx.lastMode || modes.length === 1) return candidate;
-  return modes[(ctx.reps + 1) % modes.length];
+  return modes[(ctx.reps + shift + 1) % modes.length];
 }
 
 const HISTORY_KEY = "claudelingo-modes-v1";

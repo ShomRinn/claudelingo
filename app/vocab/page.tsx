@@ -181,6 +181,7 @@ function scheduleModes(queue: Show[]): Show[] {
             lastMode: history[s.word.id] ?? null,
             hasAudio: Boolean(s.word.audio_url),
             hasCloze: clozeOf(s.word) !== null,
+            seed: s.word.id,
           }),
         },
   );
@@ -522,6 +523,7 @@ export default function VocabPage() {
                   lastMode: item.schedMode ?? history[item.word.id] ?? null,
                   hasAudio: Boolean(item.word.audio_url),
                   hasCloze: clozeOf(item.word) !== null,
+                  seed: item.word.id,
                 }),
               }
             : item,

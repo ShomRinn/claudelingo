@@ -40,3 +40,33 @@ describe("pickReviewMode", () => {
     expect(["choice", "typed-lt-ru", "typed-ru-lt"]).toContain(mode);
   });
 });
+
+describe("разные слова — разные форматы", () => {
+  it("слова с одинаковым числом повторов не получают один и тот же режим", () => {
+    // свежая колода: у всех слов поровну повторов
+    const modes = new Set(
+      Array.from({ length: 30 }, (_, i) =>
+        pickReviewMode({ reps: 2, lastMode: null, hasAudio: true, hasCloze: true, seed: 100 + i }),
+      ),
+    );
+    // раньше здесь был ровно один формат на всю сессию
+    expect(modes.size).toBe(REVIEW_MODES.length);
+  });
+
+  it("каждое слово со временем проходит все форматы", () => {
+    const seen = new Set<string>();
+    for (let reps = 0; reps < REVIEW_MODES.length; reps++) {
+      seen.add(pickReviewMode({ reps, lastMode: null, hasAudio: true, hasCloze: true, seed: 7 }));
+    }
+    expect(seen.size).toBe(REVIEW_MODES.length);
+  });
+
+  it("без материалов режимы не выдумываются", () => {
+    for (let i = 0; i < 20; i++) {
+      const mode = pickReviewMode({
+        reps: i, lastMode: null, hasAudio: false, hasCloze: false, seed: 1000 + i,
+      });
+      expect(["choice", "typed-lt-ru", "typed-ru-lt"]).toContain(mode);
+    }
+  });
+});
