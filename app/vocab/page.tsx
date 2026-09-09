@@ -132,7 +132,7 @@ type SavedShow = {
   final: boolean;
 };
 
-function persistSession(session: Session<Show> | null, scoredWordIds: number[] = []) {
+function persistSession(session: Session<Show> | null) {
   try {
     if (!session || session.queue.length === 0) {
       localStorage.removeItem(SESSION_STORAGE_KEY);
@@ -150,9 +150,6 @@ function persistSession(session: Session<Show> | null, scoredWordIds: number[] =
             }),
           ),
           relearningIds: session.relearningIds,
-          // слова, уже принесшие результат: переживают перезагрузку, иначе
-          // после F5 провал можно было бы переответить и получить очки
-          scoredWordIds,
           savedAt: Date.now(),
         }),
       );
@@ -206,22 +203,16 @@ function freshQueue(due: VocabWord[], limit: number): Session<Show> {
   };
 }
 
-function restoreSession(
-  due: VocabWord[],
-  limit: number,
-  scored?: Set<number>,
-): Session<Show> {
+function restoreSession(due: VocabWord[], limit: number): Session<Show> {
   try {
     const raw = localStorage.getItem(SESSION_STORAGE_KEY);
     if (raw) {
       const saved = JSON.parse(raw) as {
         shows?: SavedShow[];
         relearningIds: number[];
-        scoredWordIds?: number[];
         savedAt: number;
       };
       if (saved.shows && Date.now() - saved.savedAt < SESSION_TTL_MS) {
-        for (const id of saved.scoredWordIds ?? []) scored?.add(id);
         const byId = new Map(due.map((w) => [w.id, w]));
         const restored = saved.shows
           .map((s): Show | null => {
@@ -278,12 +269,6 @@ export default function VocabPage() {
   /** показы, по которым результат уже ушёл в интервалы и ошибки */
   const gradedShows = useRef<Set<number>>(new Set());
   const firstRatings = useRef<Map<number, SrsRating>>(new Map());
-  /**
-   * Слова, чей результат в этой сессии уже засчитан. Провалил слово —
-   * оно вернётся и его нужно ответить верно, но второй заход очков уже
-   * не даёт: иначе серию можно набрать, ошибаясь и переотвечая.
-   */
-  const scoredWords = useRef<Set<number>>(new Set());
   // следующая карточка показывается с начала: на телефоне иначе остаёшься
   // у кнопки и переход выглядит как «ничего не произошло»
   useEffect(() => {
@@ -389,9 +374,6 @@ export default function VocabPage() {
       return;
     }
     const body = await res.json();
-    // новая сессия — прогресс снова считается по каждому слову;
-    // при восстановлении сохранённой сессии список подтянется из неё
-    scoredWords.current.clear();
     const now = Date.now();
     const all = body.words as (VocabWord & { due_at: string })[];
     const due = all.filter((w) => new Date(w.due_at).getTime() <= now);
@@ -409,11 +391,7 @@ export default function VocabPage() {
       // планировщику нужен весь словарь, а не только просроченные слова:
       // иначе отвеченное слово уходит в будущее, пропадает из вида — и
       // сессия каждый раз добирает новые сверх лимита слов в работе
-      session: restoreSession(
-        filterByTopic(all, topic),
-        loadSettings().wordsInProgress,
-        scoredWords.current,
-      ),
+      session: restoreSession(filterByTopic(all, topic), loadSettings().wordsInProgress),
       stats: body.stats,
       due,
       all,
@@ -436,7 +414,6 @@ export default function VocabPage() {
     } catch {
       // некритично
     }
-    scoredWords.current.clear();
     persistSession(null); // сохранённая очередь другой темы больше не актуальна
     setState({
       ...state,
@@ -464,17 +441,15 @@ export default function VocabPage() {
     busyRef.current = true;
     setBusy(true);
     setStrictBlocked(false);
-    // счёт, интервалы и ошибки — только по первой попытке: в строгом
-    // режиме карточку переписывают, и повтор ничего не меняет
-    const firstAttempt = !gradedShows.current.has(current.id);
-    if (firstAttempt) {
+    // засчитывается только первая попытка на задании: в строгом режиме
+    // его переписывают до точного ответа, и это переписывание в прогресс
+    // не идёт. Слово, вернувшееся в очередь позже, — уже новое задание,
+    // и верный ответ на него считается как обычно.
+    const counts = !gradedShows.current.has(current.id);
+    if (counts) {
       gradedShows.current.add(current.id);
       firstRatings.current.set(current.id, rating);
     }
-    // слово уже оценено в этой сессии (провалено и вернулось) — повторный
-    // ответ отрабатывается как тренировка, но в прогресс не идёт
-    const counts = firstAttempt && !scoredWords.current.has(w.id);
-    if (counts) scoredWords.current.add(w.id);
     // градуированный промежуточный показ (п.50) в FSRS не пишется —
     // слово уходит в долгую память только с последнего показа тройки
     if (current.final && counts) {
@@ -556,7 +531,7 @@ export default function VocabPage() {
     firstRatings.current.delete(current.id);
     gradedShows.current.delete(current.id);
     setAttempt(0);
-    persistSession(isDone(next) ? null : next, [...scoredWords.current]);
+    persistSession(isDone(next) ? null : next);
     if (isDone(next)) {
       started.current = false;
       setState({ phase: "loading" });

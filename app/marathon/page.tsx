@@ -106,6 +106,9 @@ export default function MarathonPage() {
       return;
     }
     const body = await res.json();
+    // марафон гоняет по ПРОЙДЕННОМУ: слова, которые уже начинали учить
+    // (в работе или выученные). Слова, которых ученик ещё ни разу не
+    // видел, сюда не попадают — иначе это не повторение, а угадайка
     const words: MarathonWord[] = (
       body.words as {
         id: number;
@@ -115,8 +118,11 @@ export default function MarathonPage() {
         audio_url: string | null;
         pos: string | null;
         morphology: Record<string, string> | null;
+        answers_total: number | null;
       }[]
-    ).map((w) => ({
+    )
+      .filter((w) => (w.answers_total ?? 0) > 0)
+      .map((w) => ({
       id: w.id,
       lemma: w.lemma,
       ru: w.ru,
@@ -473,7 +479,8 @@ export default function MarathonPage() {
             </div>
             <p className="mt-4 font-heading text-2xl font-semibold">Пока не из чего собирать</p>
             <p className="mt-2 text-sm text-foreground/70">
-              Марафон строится по словам пройденных глав — пройди первую главу и возвращайся.
+              Марафон гоняет слова, которые ты уже начал учить. Пройди тренировку дня
+              или словарь — и возвращайся, здесь они будут повторяться без ограничений.
             </p>
           </div>
         )}
