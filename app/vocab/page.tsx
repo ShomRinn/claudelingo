@@ -9,15 +9,12 @@ import { SessionBanners, type StrictBlock } from "@/components/SessionNav";
 import { loadStrictMode, saveStrictMode } from "@/lib/strictMode";
 import Mascot from "@/components/Mascot";
 import Confetti from "@/components/Confetti";
-import AudioButton from "@/components/AudioButton";
 import type { SrsRating } from "@/lib/srs";
-import { damerauLevenshtein, diffLetters, type TypedVerdict } from "@/lib/answer";
 import { checkLtAnswer, checkRuAnswer, verdictToRating } from "@/lib/typedReview";
 import InputTask from "@/components/InputTask";
 import ChoiceExercise from "@/components/ChoiceExercise";
 import WordIntro from "@/components/WordIntro";
 import { buildTranslationChoice } from "@/lib/choiceOptions";
-import { playCorrectSound } from "@/lib/sound";
 import { loadModeHistory, pickReviewMode, saveModeHistory, type ReviewMode } from "@/lib/modeScheduler";
 import { blankLemmaForm, splitExample, usefulExample } from "@/lib/wordCloze";
 import { planSessionWords, type DailyWord } from "@/lib/daily";
@@ -135,7 +132,7 @@ type SavedShow = {
   final: boolean;
 };
 
-function persistSession(session: Session<Show> | null) {
+function persistSession(session: Session<Show> | null, scoredWordIds: number[] = []) {
   try {
     if (!session || session.queue.length === 0) {
       localStorage.removeItem(SESSION_STORAGE_KEY);
@@ -153,6 +150,9 @@ function persistSession(session: Session<Show> | null) {
             }),
           ),
           relearningIds: session.relearningIds,
+          // слова, уже принесшие результат: переживают перезагрузку, иначе
+          // после F5 провал можно было бы переответить и получить очки
+          scoredWordIds,
           savedAt: Date.now(),
         }),
       );
@@ -206,16 +206,22 @@ function freshQueue(due: VocabWord[], limit: number): Session<Show> {
   };
 }
 
-function restoreSession(due: VocabWord[], limit: number): Session<Show> {
+function restoreSession(
+  due: VocabWord[],
+  limit: number,
+  scored?: Set<number>,
+): Session<Show> {
   try {
     const raw = localStorage.getItem(SESSION_STORAGE_KEY);
     if (raw) {
       const saved = JSON.parse(raw) as {
         shows?: SavedShow[];
         relearningIds: number[];
+        scoredWordIds?: number[];
         savedAt: number;
       };
       if (saved.shows && Date.now() - saved.savedAt < SESSION_TTL_MS) {
+        for (const id of saved.scoredWordIds ?? []) scored?.add(id);
         const byId = new Map(due.map((w) => [w.id, w]));
         const restored = saved.shows
           .map((s): Show | null => {
@@ -261,27 +267,9 @@ function restoreSession(due: VocabWord[], limit: number): Session<Show> {
   return freshQueue(due, limit);
 }
 
-const VERDICT_TEXT: Record<TypedVerdict, { text: string; classes: string }> = {
-  correct: { text: "Точно!", classes: "text-success" },
-  typo: { text: "Почти верно — опечатка", classes: "text-accent" },
-  "diacritic-warning": { text: "Засчитано, но следи за диакритикой", classes: "text-accent" },
-  wrong: { text: "Неверно", classes: "text-danger" },
-};
-
-const RATING_BUTTONS: { rating: SrsRating; label: string; classes: string }[] = [
-  { rating: "again", label: "Снова", classes: "border-danger text-danger" },
-  { rating: "hard", label: "Трудно", classes: "border-accent text-accent" },
-  { rating: "good", label: "Хорошо", classes: "border-success text-success" },
-  { rating: "easy", label: "Легко", classes: "border-foreground/40 text-foreground/70" },
-];
-
 export default function VocabPage() {
   const [state, setState] = useState<State>({ phase: "loading" });
-  const [flipped, setFlipped] = useState(false);
-  /** карточка была перевёрнута хоть раз — оценки остаются видны */
-  const [revealed, setRevealed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState<"auto" | "flip" | "typed">("auto");
   const [answeredCount, setAnsweredCount] = useState(0);
   /** строгий режим: карточка перезапускается, пока ответ не станет точным */
   const [strict, setStrict] = useState(false);
@@ -290,6 +278,12 @@ export default function VocabPage() {
   /** показы, по которым результат уже ушёл в интервалы и ошибки */
   const gradedShows = useRef<Set<number>>(new Set());
   const firstRatings = useRef<Map<number, SrsRating>>(new Map());
+  /**
+   * Слова, чей результат в этой сессии уже засчитан. Провалил слово —
+   * оно вернётся и его нужно ответить верно, но второй заход очков уже
+   * не даёт: иначе серию можно набрать, ошибаясь и переотвечая.
+   */
+  const scoredWords = useRef<Set<number>>(new Set());
   // следующая карточка показывается с начала: на телефоне иначе остаёшься
   // у кнопки и переход выглядит как «ничего не произошло»
   useEffect(() => {
@@ -314,8 +308,6 @@ export default function VocabPage() {
       return next;
     });
   }
-  const [typedInput, setTypedInput] = useState("");
-  const [typedVerdict, setTypedVerdict] = useState<TypedVerdict | null>(null);
 
   // батч заполнения морфологии (шаг 39)
   type MorphFill =
@@ -366,9 +358,7 @@ export default function VocabPage() {
   const word = show?.word ?? null;
   type RenderKind =
     | "intro"
-    | "flip"
     | "choice"
-    | "manual-typed"
     | "input-ru-lt"
     | "input-lt-ru"
     | "input-dictation"
@@ -378,8 +368,6 @@ export default function VocabPage() {
     if (show?.mode === "typed") return "input-ru-lt";
     if (show?.mode === "intro") return "intro";
     if (show?.mode === "dictation") return "input-dictation";
-    if (mode === "flip") return "flip";
-    if (mode === "typed") return "manual-typed";
     switch (show?.schedMode ?? "choice") {
       case "choice":
         return "choice";
@@ -394,18 +382,6 @@ export default function VocabPage() {
     }
   })();
 
-  // автоозвучка литовской стороны (лицевая сторона flip-карточки),
-  // только если аудио уже в кэше — генерацию не ждём
-  const currentShowId = show?.id ?? null;
-  const currentAudioUrl = word?.audio_url ?? null;
-  useEffect(() => {
-    if (renderKind !== "flip" || !settings.autoPlay || !currentAudioUrl) return;
-    const audio = new Audio(currentAudioUrl);
-    audio.play().catch(() => {
-      // браузер блокирует автоплей до первого взаимодействия — молчим
-    });
-  }, [currentShowId, currentAudioUrl, renderKind, settings.autoPlay]);
-
   const load = useCallback(async () => {
     const res = await fetch("/api/vocab").catch(() => null);
     if (!res?.ok) {
@@ -413,6 +389,9 @@ export default function VocabPage() {
       return;
     }
     const body = await res.json();
+    // новая сессия — прогресс снова считается по каждому слову;
+    // при восстановлении сохранённой сессии список подтянется из неё
+    scoredWords.current.clear();
     const now = Date.now();
     const all = body.words as (VocabWord & { due_at: string })[];
     const due = all.filter((w) => new Date(w.due_at).getTime() <= now);
@@ -430,7 +409,11 @@ export default function VocabPage() {
       // планировщику нужен весь словарь, а не только просроченные слова:
       // иначе отвеченное слово уходит в будущее, пропадает из вида — и
       // сессия каждый раз добирает новые сверх лимита слов в работе
-      session: restoreSession(filterByTopic(all, topic), loadSettings().wordsInProgress),
+      session: restoreSession(
+        filterByTopic(all, topic),
+        loadSettings().wordsInProgress,
+        scoredWords.current,
+      ),
       stats: body.stats,
       due,
       all,
@@ -453,6 +436,7 @@ export default function VocabPage() {
     } catch {
       // некритично
     }
+    scoredWords.current.clear();
     persistSession(null); // сохранённая очередь другой темы больше не актуальна
     setState({
       ...state,
@@ -487,9 +471,13 @@ export default function VocabPage() {
       gradedShows.current.add(current.id);
       firstRatings.current.set(current.id, rating);
     }
+    // слово уже оценено в этой сессии (провалено и вернулось) — повторный
+    // ответ отрабатывается как тренировка, но в прогресс не идёт
+    const counts = firstAttempt && !scoredWords.current.has(w.id);
+    if (counts) scoredWords.current.add(w.id);
     // градуированный промежуточный показ (п.50) в FSRS не пишется —
     // слово уходит в долгую память только с последнего показа тройки
-    if (current.final && firstAttempt) {
+    if (current.final && counts) {
       const res = await fetch("/api/review", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -497,9 +485,7 @@ export default function VocabPage() {
           wordId: w.id,
           rating,
           direction:
-            renderKind === "input-ru-lt" || (renderKind === "manual-typed" && direction === "ru_lt")
-              ? "ru_lt"
-              : "lt_ru",
+            renderKind === "input-ru-lt" ? "ru_lt" : "lt_ru",
           // ползунок удержания раньше слушала только тренировка дня
           desiredRetention: settings.desiredRetention,
         }),
@@ -511,7 +497,7 @@ export default function VocabPage() {
         return;
       }
     }
-    if (rating === "again" && current.final && firstAttempt) {
+    if (rating === "again" && current.final && counts) {
       // промах — в очередь ошибок; не блокируем сессию
       void fetch("/api/mistake", {
         method: "POST",
@@ -519,22 +505,16 @@ export default function VocabPage() {
         body: JSON.stringify({
           wordId: w.id,
           kind: "lexical",
-          source:
-            renderKind === "flip"
-              ? "flashcard"
-              : renderKind === "choice"
-                ? "choice"
-                : `typed-${direction}`,
+          source: renderKind === "choice" ? "choice" : `typed-${direction}`,
           payload: {
             lemma: w.lemma,
             ru: w.ru,
             example: w.example,
-            answered: renderKind === "manual-typed" ? typedInput : undefined,
           },
         }),
       }).catch(() => null);
     }
-    if (!current.mode && current.schedMode && firstAttempt) {
+    if (!current.mode && current.schedMode && counts) {
       const history = loadModeHistory();
       history[w.id] = current.schedMode;
       saveModeHistory(history);
@@ -550,11 +530,33 @@ export default function VocabPage() {
     }
     // «Снова» возвращает карточку в очередь этой же сессии (lib/session);
     // смена карточки мгновенная — появление анимируется CSS'ом по key
-    const next = advanceSession(state.session, firstRatings.current.get(current.id) ?? rating);
+    const firstRating = firstRatings.current.get(current.id) ?? rating;
+    let next = advanceSession(state.session, firstRating);
+    if (firstRating === "again") {
+      // слово вернулось в очередь — сменим формат: тот же вопрос второй раз
+      // подряд проверяет память хуже, чем другой способ спросить
+      const history = loadModeHistory();
+      next = {
+        ...next,
+        queue: next.queue.map((item) =>
+          item.id === current.id && !item.mode
+            ? {
+                ...item,
+                schedMode: pickReviewMode({
+                  reps: item.word.reps ?? 0,
+                  lastMode: item.schedMode ?? history[item.word.id] ?? null,
+                  hasAudio: Boolean(item.word.audio_url),
+                  hasCloze: clozeOf(item.word) !== null,
+                }),
+              }
+            : item,
+        ),
+      };
+    }
     firstRatings.current.delete(current.id);
     gradedShows.current.delete(current.id);
     setAttempt(0);
-    persistSession(isDone(next) ? null : next);
+    persistSession(isDone(next) ? null : next, [...scoredWords.current]);
     if (isDone(next)) {
       started.current = false;
       setState({ phase: "loading" });
@@ -562,41 +564,11 @@ export default function VocabPage() {
     } else {
       setState({ ...state, session: next });
     }
-    setFlipped(false);
-    setRevealed(false);
     // замок двойного клика снимаем ВСЕГДА: иначе после первого же ответа
     // карточка перестаёт переключаться («жму дальше — слово не меняется»)
     busyRef.current = false;
     setBusy(false);
     setAnsweredCount((n) => n + 1);
-    setTypedInput("");
-    setTypedVerdict(null);
-  }
-
-  function checkTypedAnswer() {
-    if (state.phase !== "ready" || typedVerdict !== null) return;
-    if (!word || typedInput.trim().length === 0) return;
-    const v =
-      direction === "lt_ru"
-        ? checkRuAnswer(typedInput, word.ru)
-        : checkLtAnswer(typedInput, word.lemma, { dictionary: state.dictionary });
-    setTypedVerdict(v);
-    if (v !== "wrong") playCorrectSound();
-  }
-
-  /** Ближайший к вводу вариант эталона — для подсветки отличий. */
-  function closestExpected(w: VocabWord): string {
-    const source = direction === "lt_ru" ? w.ru.replace(/\([^)]*\)/gu, "") : w.lemma;
-    const variants = source
-      .split("/")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    return variants.reduce((best, v) =>
-      damerauLevenshtein(typedInput.toLowerCase(), v.toLowerCase()) <
-      damerauLevenshtein(typedInput.toLowerCase(), best.toLowerCase())
-        ? v
-        : best,
-    );
   }
 
   return (
@@ -735,28 +707,6 @@ export default function VocabPage() {
           </div>
         )}
 
-        {show && !show.mode && (
-          <div className="mt-4 flex justify-center gap-1 rounded-full bg-foreground/5 p-1 text-sm">
-            {(
-              [
-                ["auto", "Авто"],
-                ["flip", "Переворот"],
-                ["typed", "Ввод"],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setMode(value)}
-                className={`flex-1 rounded-full px-4 py-2.5 transition-colors ${
-                  mode === value ? "bg-surface font-medium shadow-sm" : "text-foreground/70"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
         {state.phase === "ready" && !isDone(state.session) && (
           <SessionBanners result={null} strictBlocked={strictBlocked} />
         )}
@@ -894,176 +844,6 @@ export default function VocabPage() {
                 />
               );
             })()}
-          </div>
-        )}
-
-        {word && renderKind === "manual-typed" && (
-          <div
-            key={`typed-${show!.id}-${answeredCount}:${attempt}`}
-            className="card-enter mt-4"
-          >
-            <div className="rounded-2xl bg-surface p-8 text-center shadow-sm">
-              <p className="text-sm text-foreground/70">
-                {direction === "lt_ru" ? "напиши перевод по-русски" : "напиши по-литовски"}
-              </p>
-              <p className="mt-3 font-heading text-3xl font-semibold">
-                {direction === "lt_ru"
-                  ? word!.lemma
-                  : word!.ru}
-              </p>
-              {settings.productionEffect && typedVerdict === null && (
-                <p className="mt-2 text-xs text-foreground/70">
-                  🗣 Произнеси вслух, потом печатай
-                </p>
-              )}
-              <input
-                type="text"
-                value={typedInput}
-                disabled={typedVerdict !== null}
-                onChange={(e) => setTypedInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") checkTypedAnswer();
-                }}
-                placeholder={direction === "lt_ru" ? "перевод…" : "žodis…"}
-                className="mt-5 w-full rounded-lg border border-foreground/15 bg-background px-4 py-3 text-center outline-none focus:border-accent"
-              />
-              {typedVerdict === null ? (
-                <button
-                  type="button"
-                  disabled={typedInput.trim().length === 0}
-                  onClick={checkTypedAnswer}
-                  className="mt-4 w-full rounded-xl bg-accent px-4 py-3 font-medium text-accent-ink disabled:opacity-40"
-                >
-                  Проверить
-                </button>
-              ) : (
-                <div className="mt-4 text-left">
-                  <p className={`text-center font-medium ${VERDICT_TEXT[typedVerdict].classes}`}>
-                    {VERDICT_TEXT[typedVerdict].text}
-                  </p>
-                  {typedVerdict !== "correct" && (
-                    <p className="mt-2 text-center font-mono text-lg">
-                      {diffLetters(typedInput, closestExpected(word!)).map(
-                        (op, i) => {
-                          if (op.type === "same")
-                            return <span key={i}>{op.char}</span>;
-                          if (op.type === "sub")
-                            return (
-                              <span key={i} className="rounded bg-danger/15 px-0.5 text-danger">
-                                {op.expected}
-                              </span>
-                            );
-                          if (op.type === "missing")
-                            return (
-                              <span key={i} className="rounded bg-accent/20 px-0.5 text-accent">
-                                {op.expected}
-                              </span>
-                            );
-                          return (
-                            <span key={i} className="rounded bg-danger/15 px-0.5 text-danger/60 line-through">
-                              {op.answer}
-                            </span>
-                          );
-                        },
-                      )}
-                    </p>
-                  )}
-                  <p className="mt-2 text-center text-sm text-foreground/70">
-                    Правильно:{" "}
-                    <span className="font-medium text-foreground">
-                      {direction === "lt_ru"
-                        ? word!.ru
-                        : word!.lemma}
-                    </span>
-                  </p>
-                  <div className="mt-4 grid grid-cols-4 gap-2">
-                    {RATING_BUTTONS.map(({ rating, label, classes }) => (
-                      <button
-                        key={rating}
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void submitRating(rating)}
-                        className={`rounded-xl border bg-surface px-2 py-3 text-sm font-medium disabled:opacity-40 ${classes} ${
-                          verdictToRating(typedVerdict) === rating
-                            ? "ring-2 ring-accent ring-offset-1"
-                            : ""
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {word && renderKind === "flip" && (
-          <div
-            key={`flip-${show!.id}-${answeredCount}:${attempt}`}
-            className="card-enter relative mt-4"
-          >
-            <AudioButton
-              wordId={word!.id}
-              className="absolute top-3 right-3 z-10"
-            />
-            <div className="flip-scene">
-              <div
-                className={`flip-inner ${flipped ? "is-flipped" : ""}`}
-                onClick={() => {
-                  setFlipped((f) => !f);
-                  setRevealed(true);
-                }}
-              >
-                <div className="flip-face flex min-h-56 w-full cursor-pointer flex-col items-center justify-center rounded-2xl bg-surface p-8 text-center shadow-sm">
-                  <span className="font-heading text-4xl font-semibold">
-                    {word!.lemma}
-                  </span>
-                  <span className="mt-4 text-sm text-foreground/40">
-                    тапни, чтобы перевернуть
-                  </span>
-                </div>
-                <div className="flip-face flip-back flex min-h-56 w-full cursor-pointer flex-col items-center justify-center rounded-2xl bg-surface p-8 text-center shadow-sm">
-                  <span className="text-sm text-foreground/40">
-                    {word!.lemma}
-                  </span>
-                  <span className="mt-2 font-heading text-3xl font-semibold">
-                    {word!.ru}
-                  </span>
-                  {word!.example && (
-                    <span className="mt-3 text-sm text-foreground/70 italic">
-                      {word!.example}
-                    </span>
-                  )}
-                  {word!.has_table && (
-                    <Link
-                      href={`/table/${word!.id}`}
-                      onClick={(e) => e.stopPropagation()}
-                      className="mt-3 text-sm font-medium text-accent hover:underline"
-                    >
-                      Таблица склонения →
-                    </Link>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {revealed && (
-              <div className="mt-4 grid grid-cols-4 gap-2">
-                {RATING_BUTTONS.map(({ rating, label, classes }) => (
-                  <button
-                    key={rating}
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void submitRating(rating)}
-                    className={`rounded-xl border bg-surface px-2 py-3 text-sm font-medium disabled:opacity-40 ${classes}`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
         )}
 
