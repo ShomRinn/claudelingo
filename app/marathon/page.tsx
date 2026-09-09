@@ -15,6 +15,7 @@ import { checkTransformAnswer } from "@/lib/morph/transform";
 import { checkClozeAnswer } from "@/lib/morph/cloze";
 import { checkLtAnswer, checkRuAnswer } from "@/lib/typedReview";
 import { usefulExample } from "@/lib/wordCloze";
+import { isLearned } from "@/lib/learned";
 import { scrollToTask } from "@/lib/scrollToTask";
 import { recordingSupported } from "@/lib/speech";
 import { preloadSuccessSound } from "@/lib/sound";
@@ -106,9 +107,10 @@ export default function MarathonPage() {
       return;
     }
     const body = await res.json();
-    // марафон гоняет по ПРОЙДЕННОМУ: слова, которые уже начинали учить
-    // (в работе или выученные). Слова, которых ученик ещё ни разу не
-    // видел, сюда не попадают — иначе это не повторение, а угадайка
+    // марафон гоняет ПРОЙДЕННОЕ: слова уроков книги (главу прочитали
+    // целиком — вся её лексика знакома) и те слова добавленных колод,
+    // которые уже доведены до «выучено». Непройденный список слов сюда
+    // не попадает: это было бы не повторение, а угадайка
     const words: MarathonWord[] = (
       body.words as {
         id: number;
@@ -118,10 +120,13 @@ export default function MarathonPage() {
         audio_url: string | null;
         pos: string | null;
         morphology: Record<string, string> | null;
+        from_lesson: boolean;
         answers_total: number | null;
+        answers_correct: number | null;
+        correct_streak: number | null;
       }[]
     )
-      .filter((w) => (w.answers_total ?? 0) > 0)
+      .filter((w) => w.from_lesson || isLearned(w))
       .map((w) => ({
       id: w.id,
       lemma: w.lemma,
@@ -479,8 +484,9 @@ export default function MarathonPage() {
             </div>
             <p className="mt-4 font-heading text-2xl font-semibold">Пока не из чего собирать</p>
             <p className="mt-2 text-sm text-foreground/70">
-              Марафон гоняет слова, которые ты уже начал учить. Пройди тренировку дня
-              или словарь — и возвращайся, здесь они будут повторяться без ограничений.
+              Здесь повторяется пройденное: вся лексика пройденных глав книги и те слова
+              добавленных колод, которые доведены до «выучено». Пройди главу или доучи
+              несколько слов — и возвращайся.
             </p>
           </div>
         )}
