@@ -17,7 +17,7 @@ import WordIntro from "@/components/WordIntro";
 import { buildTranslationChoice } from "@/lib/choiceOptions";
 import { loadModeHistory, pickReviewMode, saveModeHistory, type ReviewMode } from "@/lib/modeScheduler";
 import { blankLemmaForm, splitExample, usefulExample } from "@/lib/wordCloze";
-import { planSessionWords, type DailyWord } from "@/lib/daily";
+import { countInProgress, planSessionWords, type DailyWord } from "@/lib/daily";
 import {
   accuracyOf,
   isLearned,
@@ -215,12 +215,24 @@ function restoreSession(due: VocabWord[], limit: number): Session<Show> {
       };
       if (saved.shows && Date.now() - saved.savedAt < SESSION_TTL_MS) {
         const byId = new Map(due.map((w) => [w.id, w]));
-        const restored = saved.shows
+        const all = saved.shows
           .map((s): Show | null => {
             const word = byId.get(s.wordId);
             return word ? { id: s.id, word, mode: s.mode, stage: s.stage, final: s.final } : null;
           })
           .filter((s): s is Show => s !== null);
+        // сохранённая очередь живёт до 12 часов и могла быть собрана по
+        // прежним правилам — новые слова в ней тоже режем по лимиту,
+        // иначе старая сессия протаскивает в работу лишний десяток слов
+        const freeSlots = Math.max(0, limit - countInProgress(due.map(toPlanWord)));
+        const allowedFresh = new Set<number>();
+        const restored = all.filter((s) => {
+          if ((s.word.answers_total ?? 0) > 0) return true;
+          if (allowedFresh.has(s.word.id)) return true;
+          if (allowedFresh.size >= freeSlots) return false;
+          allowedFresh.add(s.word.id);
+          return true;
+        });
         // due-слова, которых не было в сохранённой очереди, — в конец;
         // порция новых слов (п.51) считается вместе с уже восстановленными
         const restoredWordIds = new Set(restored.map((s) => s.word.id));

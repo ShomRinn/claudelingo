@@ -91,38 +91,60 @@ export default function DailyPage() {
 
   const load = useCallback(async (size: number, fresh: boolean) => {
     setState({ phase: "loading" });
-    // незавершённая сессия этого дня продолжается с того же места
-    if (!fresh) {
-      try {
-        const saved = parseSavedDaily(localStorage.getItem(DAILY_KEY), Date.now());
-        if (saved) {
-          setState({
-            phase: "ready",
-            items: saved.items,
-            dictionary: saved.dictionary,
-            ruPool: saved.ruPool,
-          });
-          setIndex(saved.index);
-          setViewIndex(saved.index);
-          setAttempt(0);
-          setResults(saved.results);
-          setStrictBlocked(false);
-          setCorrectCount(saved.correctCount);
-          setRevealed(false);
-          return;
-        }
-      } catch {
-        // localStorage недоступен — просто собираем заново
-      }
-    }
     const res = await fetch("/api/daily").catch(() => null);
     if (!res?.ok) {
       setState({ phase: "error", message: "Не удалось собрать тренировку дня." });
       return;
     }
     const body = await res.json();
+    const words = body.dueWords as DailyWord[];
+    // незавершённая сессия этого дня продолжается с того же места. Но она
+    // живёт до полутора суток и могла быть собрана по прежним правилам,
+    // поэтому новые слова в ней тоже режем по лимиту слов в работе
+    if (!fresh) {
+      try {
+        const saved = parseSavedDaily(localStorage.getItem(DAILY_KEY), Date.now());
+        if (saved) {
+          const freeSlots = Math.max(
+            0,
+            loadSettings().wordsInProgress - countInProgress(words),
+          );
+          const allowed = new Set<number>();
+          const keep = saved.items.map((item) => {
+            if (item.kind !== "word" || !item.show.mode) return true;
+            const id = item.show.word.id;
+            if (allowed.has(id)) return true;
+            if (allowed.size >= freeSlots) return false;
+            allowed.add(id);
+            return true;
+          });
+          const items = saved.items.filter((_, i) => keep[i]);
+          if (items.length > 0) {
+            const cutBefore = keep.slice(0, saved.index).filter((k) => !k).length;
+            setState({
+              phase: "ready",
+              items,
+              dictionary: saved.dictionary,
+              ruPool: saved.ruPool,
+            });
+            setInProgress(countInProgress(words));
+            const restoredIndex = Math.max(0, saved.index - cutBefore);
+            setIndex(restoredIndex);
+            setViewIndex(restoredIndex);
+            setAttempt(0);
+            setResults(saved.results.filter((_, i) => keep[i]));
+            setStrictBlocked(false);
+            setCorrectCount(saved.correctCount);
+            setRevealed(false);
+            return;
+          }
+        }
+      } catch {
+        // localStorage недоступен — просто собираем заново
+      }
+    }
     const items = buildDailySession({
-      dueWords: body.dueWords as DailyWord[],
+      dueWords: words,
       mistakes: body.mistakes as MistakeLike[],
       sessionSize: size,
       modeHistory: loadModeHistory(),
@@ -131,9 +153,9 @@ export default function DailyPage() {
       lessonExercises: body.lessonExercises ?? [],
       wordsInProgress: loadSettings().wordsInProgress,
     });
-    setInProgress(countInProgress(body.dueWords as DailyWord[]));
+    setInProgress(countInProgress(words));
     const dictionary = body.dictionary ?? [];
-    const ruPool = (body.dueWords as DailyWord[]).map((w) => w.ru);
+    const ruPool = words.map((w) => w.ru);
     setState({ phase: "ready", items, dictionary, ruPool });
     if (items.length > 0) {
       try {

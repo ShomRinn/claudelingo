@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildDailySession,
+  countInProgress,
   hasClozeExample,
   orderFreshWords,
   planSessionWords,
@@ -318,5 +319,32 @@ describe("отвеченные слова не исчезают из-под ли
       );
       expect(planSessionWords(words, { limit: 8, rng: () => 0.9 }).inProgress).toBeLessThanOrEqual(8);
     }
+  });
+});
+
+describe("старая сохранённая сессия не протаскивает новые слова", () => {
+  it("восстановление режет новые слова по свободным местам", () => {
+    // сессия собрана раньше, когда лимит протекал: в ней 12 новых слов
+    const inWork = Array.from({ length: 6 }, (_, i) => started(100 + i, "Старое"));
+    const freshInSaved = Array.from({ length: 12 }, (_, i) => word(10 + i, "Семья"));
+    const dictionary = [...inWork, ...freshInSaved];
+
+    // так же, как это делает восстановление сессии в словаре и в дне
+    const freeSlots = Math.max(0, 8 - countInProgress(dictionary));
+    const allowed = new Set<number>();
+    const kept = freshInSaved.filter((w) => {
+      if (allowed.has(w.id)) return true;
+      if (allowed.size >= freeSlots) return false;
+      allowed.add(w.id);
+      return true;
+    });
+
+    expect(freeSlots).toBe(2);
+    expect(kept).toHaveLength(2); // из двенадцати доигрываются только два
+  });
+
+  it("мест нет — старая сессия не даёт ни одного нового слова", () => {
+    const dictionary = Array.from({ length: 9 }, (_, i) => started(100 + i, "Старое"));
+    expect(Math.max(0, 8 - countInProgress(dictionary))).toBe(0);
   });
 });
