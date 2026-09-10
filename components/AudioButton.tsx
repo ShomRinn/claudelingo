@@ -17,12 +17,25 @@ export default function AudioButton({ wordId, text, className = "" }: Props) {
   /** один Audio-элемент и синхронный замок: спам-клики не наслаивают звучание */
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const busyRef = useRef(false);
+  /**
+   * Для какого слова закэширована ссылка. Кнопка живёт дольше слова: в
+   * списке и на карточках меняется только wordId, а сам компонент
+   * переиспользуется — без этой сверки все слова звучали как первое.
+   */
+  const cachedFor = useRef<string | null>(null);
 
   async function play(e: React.MouseEvent) {
     e.stopPropagation();
     if (busyRef.current) return;
     busyRef.current = true;
     setState("loading");
+    const key = wordId ? `w:${wordId}` : `t:${text ?? ""}`;
+    if (cachedFor.current !== key) {
+      urlRef.current = null;
+      audioRef.current?.pause();
+      audioRef.current = null;
+      cachedFor.current = key;
+    }
     try {
       if (!urlRef.current) {
         const voice = loadSettings().ttsVoice === "sarah" ? "&voice=B" : "";
