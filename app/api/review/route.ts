@@ -10,8 +10,12 @@ export async function POST(req: NextRequest) {
   let rating: SrsRating | null = null;
   let direction: "lt_ru" | "ru_lt" = "lt_ru";
   let desiredRetention = 0.9;
+  let clientId: string | null = null;
   try {
     const body = await req.json();
+    if (typeof body?.clientId === "string" && body.clientId.length > 0 && body.clientId.length <= 64) {
+      clientId = body.clientId;
+    }
     wordId = Number(body?.wordId) || 0;
     if (RATINGS.includes(body?.rating)) rating = body.rating;
     if (body?.direction === "ru_lt") direction = "ru_lt";
@@ -52,6 +56,26 @@ export async function POST(req: NextRequest) {
   };
   const next = rate(card, rating, now, desiredRetention);
 
+  // Ответ из очереди с повторами: сперва застолбить его clientId. Повтор
+  // уже применённого ответа упрётся в уникальный индекс — и не сдвинет
+  // интервал и серию второй раз.
+  if (clientId) {
+    const { error: claimError } = await supabase.from("reviews").insert({
+      word_id: wordId,
+      rating,
+      knew: rating !== "again",
+      direction,
+      client_id: clientId,
+    });
+    if (claimError) {
+      if (claimError.code === "23505") {
+        return NextResponse.json({ duplicate: true });
+      }
+      console.error("[api/review]", claimError.message);
+      return NextResponse.json({ error: claimError.message }, { status: 500 });
+    }
+  }
+
   const { error: updateError } = await supabase
     .from("words")
     .update({
@@ -69,19 +93,23 @@ export async function POST(req: NextRequest) {
     .eq("id", wordId);
   if (updateError) {
     console.error("[api/review]", updateError.message);
+    // ответ не применён — снимаем отметку, чтобы повтор из очереди прошёл
+    if (clientId) await supabase.from("reviews").delete().eq("client_id", clientId);
     return NextResponse.json({ error: updateError.message }, { status: 500 });
   }
 
-  const { error: logError } = await supabase.from("reviews").insert({
-    word_id: wordId,
-    rating,
-    // legacy-поле шага 4: not null, оставляем совместимость
-    knew: rating !== "again",
-    direction,
-  });
-  if (logError) {
-    console.error("[api/review]", logError.message);
-    return NextResponse.json({ error: logError.message }, { status: 500 });
+  if (!clientId) {
+    const { error: logError } = await supabase.from("reviews").insert({
+      word_id: wordId,
+      rating,
+      // legacy-поле шага 4: not null, оставляем совместимость
+      knew: rating !== "again",
+      direction,
+    });
+    if (logError) {
+      console.error("[api/review]", logError.message);
+      return NextResponse.json({ error: logError.message }, { status: 500 });
+    }
   }
 
   return NextResponse.json({

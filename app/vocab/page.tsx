@@ -5,6 +5,7 @@ import Link from "next/link";
 import Spinner from "@/components/Spinner";
 import TopicPicker from "@/components/TopicPicker";
 import SessionSettings from "@/components/SessionSettings";
+import { enqueueAnswer } from "@/lib/answerOutbox";
 import { SessionBanners, type StrictBlock } from "@/components/SessionNav";
 import { loadStrictMode, saveStrictMode } from "@/lib/strictMode";
 import Mascot from "@/components/Mascot";
@@ -466,24 +467,15 @@ export default function VocabPage() {
     // градуированный промежуточный показ (п.50) в FSRS не пишется —
     // слово уходит в долгую память только с последнего показа тройки
     if (current.final && counts) {
-      const res = await fetch("/api/review", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          wordId: w.id,
-          rating,
-          direction:
-            renderKind === "input-ru-lt" ? "ru_lt" : "lt_ru",
-          // ползунок удержания раньше слушала только тренировка дня
-          desiredRetention: settings.desiredRetention,
-        }),
-      }).catch(() => null);
-      if (!res?.ok) {
-        busyRef.current = false;
-        setBusy(false);
-        setState({ phase: "error", message: "Не удалось сохранить ответ. Обнови страницу." });
-        return;
-      }
+      // ответ уходит через очередь: экран не ждёт сеть, а сбой не теряет
+      // ответ и не роняет сессию — очередь дошлёт его сама
+      enqueueAnswer("/api/review", {
+        wordId: w.id,
+        rating,
+        direction: renderKind === "input-ru-lt" ? "ru_lt" : "lt_ru",
+        // ползунок удержания раньше слушала только тренировка дня
+        desiredRetention: settings.desiredRetention,
+      });
     }
     if (rating === "again" && current.final && counts) {
       // промах — в очередь ошибок; не блокируем сессию

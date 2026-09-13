@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import { Bitter, Inter } from "next/font/google";
 import "./globals.css";
+import OutboxFlusher from "@/components/OutboxFlusher";
 
 const bitter = Bitter({
   variable: "--font-bitter",
@@ -39,6 +40,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Script id="theme-init" strategy="beforeInteractive">
           {"(function(){try{var s=JSON.parse(localStorage.getItem('claudelingo-settings-v1')||'{}');if(s.theme==='dark'||s.theme==='light'){document.documentElement.dataset.theme=s.theme;}}catch(e){}})();"}
         </Script>
+        <OutboxFlusher />
         {children}
       </body>
     </html>

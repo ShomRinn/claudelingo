@@ -43,6 +43,7 @@ import SessionSettings from "@/components/SessionSettings";
 import { buildTranslationChoice } from "@/lib/choiceOptions";
 import { DAILY_KEY, parseSavedDaily, serializeDaily } from "@/lib/dailySession";
 import { preloadSuccessSound } from "@/lib/sound";
+import { enqueueAnswer } from "@/lib/answerOutbox";
 
 type State =
   | { phase: "loading" }
@@ -290,16 +291,14 @@ export default function DailyPage() {
     if (busyRef.current) return;
     busyRef.current = true;
     if (final && firstAttempt) {
-      await fetch("/api/review", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          wordId: word.id,
-          rating,
-          direction: "lt_ru",
-          desiredRetention: settings.desiredRetention,
-        }),
-      }).catch(() => null);
+      // через очередь: на мобильной сети экран больше не «грузится» после
+      // ответа, а сбой не теряет его — очередь дошлёт сама
+      enqueueAnswer("/api/review", {
+        wordId: word.id,
+        rating,
+        direction: "lt_ru",
+        desiredRetention: settings.desiredRetention,
+      });
     }
     if (firstAttempt && item?.kind === "word" && !item.show.mode && item.show.schedMode) {
       const history = loadModeHistory();
@@ -313,11 +312,8 @@ export default function DailyPage() {
     if (busyRef.current) return;
     busyRef.current = true;
     if (ok && firstAttempt) {
-      await fetch("/api/mistake/clear", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: mistake.id }),
-      }).catch(() => null);
+      // снятие ошибки идемпотентно — повтор из очереди безвреден
+      enqueueAnswer("/api/mistake/clear", { id: mistake.id });
     }
     advance(ok, exact);
   }
