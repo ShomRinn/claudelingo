@@ -115,8 +115,8 @@ type State =
 /** Выбор «учить по теме или все вместе» переживает перезаход. */
 const TOPIC_STORAGE_KEY = "vocab-topic-v1";
 
-function filterByTopic(due: VocabWord[], topic: string): VocabWord[] {
-  return topic === "all" ? due : due.filter((w) => w.topic === topic);
+function filterByTopic<T extends { topic: string }>(words: T[], topic: string): T[] {
+  return topic === "all" ? words : words.filter((w) => w.topic === topic);
 }
 
 type Direction = "lt_ru" | "ru_lt";
@@ -828,12 +828,44 @@ export default function VocabPage() {
           </div>
         )}
 
-        {/* весь словарь — всегда виден: пустая очередь не значит, что слова пропали */}
-        {state.phase === "ready" && state.all.length > 0 && (
+        {/* слова выбранного урока (или весь словарь) — всегда видны:
+            пустая очередь не значит, что слова пропали */}
+        {state.phase === "ready" && state.all.length > 0 && (() => {
+          const shown = filterByTopic(state.all, state.topic);
+          const learnedCount = shown.filter((w) => isLearned(w)).length;
+          const inWorkCount = shown.filter((w) => w.answers_total > 0 && !isLearned(w)).length;
+          const freshCount = shown.length - learnedCount - inWorkCount;
+          const pct = (n: number) => (shown.length ? (n / shown.length) * 100 : 0);
+          return (
           <section className="mt-8 rounded-2xl bg-surface p-5 shadow-sm">
             <h2 className="font-heading text-lg font-semibold">
-              Твои слова · {state.all.length}
+              {state.topic === "all" ? "Твои слова" : "Слова урока"} · {shown.length}
             </h2>
+            {/* шкала прогресса по показанным словам */}
+            <div className="mt-3">
+              <div
+                className="flex h-2.5 w-full overflow-hidden rounded-full bg-foreground/10"
+                role="img"
+                aria-label={`выучено ${learnedCount}, учится ${inWorkCount}, новых ${freshCount}`}
+              >
+                <div className="h-full bg-success" style={{ width: `${pct(learnedCount)}%` }} />
+                <div className="h-full bg-accent" style={{ width: `${pct(inWorkCount)}%` }} />
+              </div>
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-foreground/70">
+                <span>
+                  <span className="mr-1 inline-block h-2 w-2 rounded-full bg-success align-middle" />
+                  выучено {learnedCount} из {shown.length} ({Math.round(pct(learnedCount))}%)
+                </span>
+                <span>
+                  <span className="mr-1 inline-block h-2 w-2 rounded-full bg-accent align-middle" />
+                  учится {inWorkCount}
+                </span>
+                <span>
+                  <span className="mr-1 inline-block h-2 w-2 rounded-full bg-foreground/20 align-middle" />
+                  новых {freshCount}
+                </span>
+              </div>
+            </div>
             <p className="mt-1 text-xs text-foreground/60">
               Сюда попадают слова пройденных глав и импортированных колод. «Выучено» —
               {" "}
@@ -842,7 +874,7 @@ export default function VocabPage() {
               учёба, а не дни в календаре, так что дойти можно за один заход.
             </p>
             <ul className="mt-3 divide-y divide-foreground/10">
-              {[...state.all]
+              {[...shown]
                 .sort((a, b) => a.lemma.localeCompare(b.lemma, "lt"))
                 .map((w) => {
                   const dueMs = new Date(w.due_at).getTime();
@@ -861,14 +893,17 @@ export default function VocabPage() {
                         ? { text: "повторяется", cls: "bg-success/15 text-success" }
                         : { text: "учится", cls: "bg-accent/15 text-accent-deep" };
                   return (
-                    <li key={w.id} className="flex items-center justify-between gap-3 py-2.5">
-                      <div className="min-w-0">
-                        <p className="truncate">
-                          <span className="font-medium">{w.lemma}</span>
-                          <span className="text-foreground/70"> — {w.ru}</span>
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2 text-xs">
+                    // длинное слово переносится, а не режется: статус уходит
+                    // под него, если в строку не помещается
+                    <li
+                      key={w.id}
+                      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2.5"
+                    >
+                      <p className="min-w-0 flex-1 basis-40 [overflow-wrap:anywhere]">
+                        <span className="font-medium">{w.lemma}</span>
+                        <span className="text-foreground/70"> — {w.ru}</span>
+                      </p>
+                      <div className="flex flex-wrap items-center justify-end gap-2 text-xs">
                         {w.answers_total > 0 && !isLearned(w) && (
                           <span className="text-foreground/50">
                             ещё {streakToLearn(w)} верных подряд ·{" "}
@@ -885,7 +920,8 @@ export default function VocabPage() {
                 })}
             </ul>
           </section>
-        )}
+          );
+        })()}
 
         {state.phase === "ready" && (
           <>
