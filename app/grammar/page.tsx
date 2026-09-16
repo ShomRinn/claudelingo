@@ -6,13 +6,19 @@ import Spinner from "@/components/Spinner";
 import { stageSummaries } from "@/lib/skills/numbers";
 import { buildQuestionItems, questionStages } from "@/lib/skills/questions";
 import { loadQuestionNouns } from "@/lib/skills/questionNouns";
+import { buildVerbItems, verbStages } from "@/lib/skills/verbs";
 import { progressFromRows, type SkillRow } from "@/lib/skills/progress";
 import type { StageSummary } from "@/lib/skills/engine";
 
 type State =
   | { phase: "loading" }
   | { phase: "error"; message: string }
-  | { phase: "ready"; numbers: StageSummary[]; questions: StageSummary[] };
+  | {
+      phase: "ready";
+      numbers: StageSummary[];
+      questions: StageSummary[];
+      verbs: StageSummary[];
+    };
 
 async function rows(prefix: string): Promise<SkillRow[]> {
   const res = await fetch(`/api/skills?prefix=${prefix}`);
@@ -27,11 +33,17 @@ export default function GrammarPage() {
   useEffect(() => {
     void (async () => {
       try {
-        const [num, q, nouns] = await Promise.all([rows("num"), rows("q"), loadQuestionNouns()]);
+        const [num, q, verbs, nouns] = await Promise.all([
+          rows("num"),
+          rows("q"),
+          rows("v"),
+          loadQuestionNouns(),
+        ]);
         setState({
           phase: "ready",
           numbers: stageSummaries(progressFromRows(num)),
           questions: questionStages(buildQuestionItems(nouns), progressFromRows(q)),
+          verbs: verbStages(buildVerbItems(), progressFromRows(verbs)),
         });
       } catch {
         setState({ phase: "error", message: "Не удалось загрузить прогресс." });
@@ -58,7 +70,7 @@ export default function GrammarPage() {
           <div className="mt-6 space-y-3">
             <TopicCard title="Числа" href="/grammar/numbers" stages={state.numbers} />
             <TopicCard title="Вопросы" href="/grammar/questions" stages={state.questions} />
-            <SoonCard title="Глаголы" hint="aš, tu, jis… и окончания глаголов" />
+            <TopicCard title="Глаголы" href="/grammar/verbs" stages={state.verbs} />
           </div>
         )}
       </div>
@@ -103,18 +115,6 @@ function TopicCard({
         выучено {learned} из {total} ({pct}%)
         {current && <> · сейчас: {current.title}</>}
       </p>
-    </section>
-  );
-}
-
-function SoonCard({ title, hint }: { title: string; hint: string }) {
-  return (
-    <section className="rounded-2xl bg-surface p-5 opacity-60 shadow-sm">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="font-heading text-xl font-semibold">{title}</h2>
-        <span className="rounded-full bg-foreground/10 px-3 py-1 text-xs font-medium">скоро</span>
-      </div>
-      <p className="mt-1 text-sm text-foreground/70">{hint}</p>
     </section>
   );
 }

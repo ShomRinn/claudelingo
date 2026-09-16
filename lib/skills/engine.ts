@@ -28,6 +28,8 @@ export type SkillShow<I extends SkillItem = SkillItem> = {
 export const STAGE_UNLOCK_SHARE = 0.8;
 /** Сколько выученных единиц подмешиваем в занятие для повторения. */
 export const SKILL_REVISION = 2;
+/** Короче занятие не бывает: не хватает своих заданий — добираем повторением. */
+export const MIN_SESSION_SHOWS = 10;
 /** Через сколько заданий возвращается единица после ошибки. */
 export const RETRY_GAP = 3;
 
@@ -112,7 +114,9 @@ export function planSkillSession<I extends SkillItem>(opts: PlanOptions<I>): Ski
   const ownShows = fresh.length * SHOWS_PER_NEW_WORD + inWork.length * 2;
   const revisionCount = Math.min(
     learnedItems.length,
-    inWork.length + fresh.length === 0 ? 8 : Math.max(SKILL_REVISION, 2 * heaviest - 1 - ownShows),
+    inWork.length + fresh.length === 0
+      ? 8
+      : Math.max(SKILL_REVISION, 2 * heaviest - 1 - ownShows, MIN_SESSION_SHOWS - ownShows),
   );
   const revision = shuffle(learnedItems, rng).slice(0, revisionCount);
 

@@ -11,6 +11,7 @@ import { enqueueAnswer } from "@/lib/answerOutbox";
 import { loadStrictMode, saveStrictMode } from "@/lib/strictMode";
 import { preloadSuccessSound } from "@/lib/sound";
 import { scrollToTask } from "@/lib/scrollToTask";
+import { ttsQueue } from "@/lib/ttsQueue";
 import {
   DEFAULT_SETTINGS,
   loadSettings,
@@ -21,7 +22,7 @@ import type { ProgressMap, SkillShow, StageSummary } from "@/lib/skills/engine";
 import { progressFromRows, withAnswer, type SkillRow } from "@/lib/skills/progress";
 
 /** Сколько ждать озвучку, прежде чем показать задание без неё. */
-const AUDIO_WAIT_MS = 5000;
+const AUDIO_WAIT_MS = 8000;
 
 export type TaskApi = {
   /** ответ дан: ok=null — не в счёт; exact=false в строгом режиме не пускает дальше */
@@ -127,22 +128,24 @@ export default function SkillTrainer<S extends SkillShow, C>(props: Props<S, C>)
   // задание ждёт генерацию звука по несколько секунд
   useEffect(() => {
     if (!queue || ctx === undefined) return;
+    // генерации идут через общую очередь: у ElevenLabs лимит одновременных
     for (const s of queue) {
       const text = audioText(s, ctx);
       if (!text || requested.current.has(text)) continue;
       requested.current.add(text);
-      void fetch(`/api/tts?text=${encodeURIComponent(text)}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .catch(() => null)
-        .then((body: { url?: string } | null) =>
-          setAudio((prev) => ({ ...prev, [text]: body?.url ?? null })),
-        );
+      void ttsQueue
+        .request(text)
+        .then((url) => setAudio((prev) => ({ ...prev, [text]: url })));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queue, ctx]);
 
   const showText = show && ctx !== undefined ? audioText(show, ctx) : null;
   const pendingAudio = showText !== null && !(showText in audio);
+  // текущее задание — первым в очереди озвучки
+  useEffect(() => {
+    if (pendingAudio && showText) ttsQueue.prioritize(showText);
+  }, [pendingAudio, showText]);
 
   // звук не пришёл за AUDIO_WAIT_MS — задание показывается без него
   const [gaveUpOn, setGaveUpOn] = useState<number | null>(null);

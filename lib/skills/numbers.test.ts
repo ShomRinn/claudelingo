@@ -298,3 +298,14 @@ it("одно новое число и мало остального — доби
   expect(shows.length).toBeGreaterThanOrEqual(7);
   for (let i = 1; i < shows.length; i++) expect(shows[i].item.key).not.toBe(shows[i - 1].item.key);
 });
+
+it("одно число в работе — занятие добирается повторением до 10 заданий", () => {
+  const p = progressOf([
+    ...NUMBER_ITEMS.slice(0, 10).map((i): [string, typeof LEARNED] => [i.key, LEARNED]),
+    ["num:f1", IN_WORK],
+  ]);
+  // ступень женских форм открыта, но лимит 1 — новых не берём
+  const shows = planNumberSession(p, seeded(3), 1);
+  expect(shows.length).toBeGreaterThanOrEqual(10);
+  expect(shows.filter((s) => s.item.key === "num:f1")).toHaveLength(2);
+});
