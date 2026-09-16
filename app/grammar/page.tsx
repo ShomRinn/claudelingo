@@ -3,14 +3,22 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Spinner from "@/components/Spinner";
-import { NUMBER_ITEMS, stageSummaries, type ProgressMap } from "@/lib/skills/numbers";
+import { stageSummaries } from "@/lib/skills/numbers";
+import { buildQuestionItems, questionStages } from "@/lib/skills/questions";
+import { loadQuestionNouns } from "@/lib/skills/questionNouns";
 import { progressFromRows, type SkillRow } from "@/lib/skills/progress";
-import { isLearned } from "@/lib/learned";
+import type { StageSummary } from "@/lib/skills/engine";
 
 type State =
   | { phase: "loading" }
   | { phase: "error"; message: string }
-  | { phase: "ready"; numbers: ProgressMap };
+  | { phase: "ready"; numbers: StageSummary[]; questions: StageSummary[] };
+
+async function rows(prefix: string): Promise<SkillRow[]> {
+  const res = await fetch(`/api/skills?prefix=${prefix}`);
+  if (!res.ok) throw new Error(prefix);
+  return ((await res.json()) as { items: SkillRow[] }).items;
+}
 
 /** Раздел «Числа и грамматика»: темы со шкалой прогресса. */
 export default function GrammarPage() {
@@ -18,13 +26,16 @@ export default function GrammarPage() {
 
   useEffect(() => {
     void (async () => {
-      const res = await fetch("/api/skills?prefix=num").catch(() => null);
-      if (!res?.ok) {
+      try {
+        const [num, q, nouns] = await Promise.all([rows("num"), rows("q"), loadQuestionNouns()]);
+        setState({
+          phase: "ready",
+          numbers: stageSummaries(progressFromRows(num)),
+          questions: questionStages(buildQuestionItems(nouns), progressFromRows(q)),
+        });
+      } catch {
         setState({ phase: "error", message: "Не удалось загрузить прогресс." });
-        return;
       }
-      const body = (await res.json()) as { items: SkillRow[] };
-      setState({ phase: "ready", numbers: progressFromRows(body.items) });
     })();
   }, []);
 
@@ -45,8 +56,8 @@ export default function GrammarPage() {
 
         {state.phase === "ready" && (
           <div className="mt-6 space-y-3">
-            <NumbersCard progress={state.numbers} />
-            <SoonCard title="Вопросы" hint="kas, ko, kur… и окончания слов под них" />
+            <TopicCard title="Числа" href="/grammar/numbers" stages={state.numbers} />
+            <TopicCard title="Вопросы" href="/grammar/questions" stages={state.questions} />
             <SoonCard title="Глаголы" hint="aš, tu, jis… и окончания глаголов" />
           </div>
         )}
@@ -55,20 +66,27 @@ export default function GrammarPage() {
   );
 }
 
-function NumbersCard({ progress }: { progress: ProgressMap }) {
-  const total = NUMBER_ITEMS.length;
-  const learned = NUMBER_ITEMS.filter((i) => {
-    const c = progress.get(i.key);
-    return c ? isLearned(c) : false;
-  }).length;
-  const current = stageSummaries(progress).filter((s) => s.unlocked).at(-1);
-  const pct = Math.round((learned / total) * 100);
+function TopicCard({
+  title,
+  href,
+  stages,
+}: {
+  title: string;
+  href: string;
+  stages: StageSummary[];
+}) {
+  const total = stages.reduce((n, s) => n + s.total, 0);
+  const learned = stages.reduce((n, s) => n + s.learned, 0);
+  // текущая ступень — первая открытая, где ещё есть что учить
+  const current =
+    stages.find((s) => s.unlocked && s.total > 0 && s.learned < s.total) ?? stages.at(-1);
+  const pct = total ? Math.round((learned / total) * 100) : 0;
   return (
     <section className="rounded-2xl bg-surface p-5 shadow-sm">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="font-heading text-xl font-semibold">Числа</h2>
+        <h2 className="font-heading text-xl font-semibold">{title}</h2>
         <Link
-          href="/grammar/numbers"
+          href={href}
           className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-ink shadow-sm"
         >
           Учить

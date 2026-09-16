@@ -1,5 +1,14 @@
-import { SHOWS_PER_NEW_WORD, buildGraduatedQueue, type GraduationMode } from "../session";
-import { isLearned, type LearnableWord } from "../learned";
+import type { GraduationMode } from "../session";
+import {
+  planSkillSession,
+  shuffle,
+  summarizeStages,
+  withRetry as engineWithRetry,
+  type ProgressMap,
+  type RetryModes,
+  type SkillShow,
+  type StageSummary,
+} from "./engine";
 import { checkLtAnswer } from "../typedReview";
 import type { TypedVerdict } from "../answer";
 
@@ -126,64 +135,20 @@ export const NUMBER_DICTIONARY: string[] = [
   ...new Set([...UNITS_M, ...UNITS_F, ...TEENS, ...TENS, "šimtas", "šimtai", "tūkstantis"].filter(Boolean)),
 ];
 
-export type Counters = LearnableWord;
-export type ProgressMap = Map<string, Counters>;
+export type { ProgressMap, StageSummary } from "./engine";
+export { RETRY_GAP, spreadOut } from "./engine";
 
-/** Доля выученного, с которой открывается следующая ступень. */
-export const STAGE_UNLOCK_SHARE = 0.8;
 /** Сколько чисел учим одновременно. */
 export const NUMBERS_IN_PROGRESS = 5;
-/** Сколько выученных чисел подмешиваем в занятие для повторения. */
-export const NUMBER_REVISION = 2;
-
-function answered(progress: ProgressMap, item: NumberItem): number {
-  return progress.get(item.key)?.answers_total ?? 0;
-}
-
-function learned(progress: ProgressMap, item: NumberItem): boolean {
-  const c = progress.get(item.key);
-  return c ? isLearned(c) : false;
-}
-
-export type StageSummary = NumberStage & {
-  total: number;
-  learned: number;
-  inWork: number;
-  unlocked: boolean;
-};
 
 export function stageSummaries(progress: ProgressMap): StageSummary[] {
-  let previousOpen = true;
-  return NUMBER_STAGES.map((stage) => {
-    const items = NUMBER_ITEMS.filter((i) => i.stage === stage.index);
-    const learnedCount = items.filter((i) => learned(progress, i)).length;
-    const inWork = items.filter((i) => answered(progress, i) > 0 && !learned(progress, i)).length;
-    const unlocked = previousOpen;
-    previousOpen = unlocked && learnedCount >= Math.ceil(items.length * STAGE_UNLOCK_SHARE);
-    return { ...stage, total: items.length, learned: learnedCount, inWork, unlocked };
-  });
+  return summarizeStages(NUMBER_STAGES, NUMBER_ITEMS, progress);
 }
 
 export type NumberMode = GraduationMode | "reading";
 export const NUMBER_REVIEW_MODES: NumberMode[] = ["choice", "typed", "dictation", "reading"];
 
-export type NumberShow = {
-  /** уникальный id показа в очереди */
-  uid: number;
-  item: NumberItem;
-  mode: NumberMode;
-  /** конкретное число задания (для диапазона — случайное из него) */
-  value: number;
-};
-
-function shuffle<T>(list: T[], rng: () => number): T[] {
-  const out = [...list];
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
-}
+export type NumberShow = SkillShow<NumberItem> & { mode: NumberMode };
 
 /** Конкретное число для задания: у диапазона — не круглое. */
 export function pickValue(item: NumberItem, rng: () => number): number {
@@ -197,122 +162,33 @@ export function pickValue(item: NumberItem, rng: () => number): number {
 }
 
 /**
- * Занятие: числа в работе (по два показа), новые — до лимита
- * одновременно изучаемых (серия «знакомство → выбор → ввод → на слух»),
- * и пара выученных для повторения.
+ * Занятие: числа в работе, новые — до лимита одновременно изучаемых
+ * (серия «знакомство → выбор → ввод → на слух»), и пара выученных.
  */
 export function planNumberSession(
   progress: ProgressMap,
   rng: () => number = Math.random,
   limit: number = NUMBERS_IN_PROGRESS,
 ): NumberShow[] {
-  const open = new Set(stageSummaries(progress).filter((s) => s.unlocked).map((s) => s.index));
-  const inWork = NUMBER_ITEMS.filter((i) => answered(progress, i) > 0 && !learned(progress, i));
-  const fresh = NUMBER_ITEMS.filter((i) => open.has(i.stage) && answered(progress, i) === 0).slice(
-    0,
-    Math.max(0, limit - inWork.length),
-  );
-  const learnedItems = NUMBER_ITEMS.filter((i) => learned(progress, i));
-  // показов одного числа не больше половины занятия — иначе их не развести
-  // (одно новое число — это 4 показа подряд); добираем выученными
-  const heaviest = fresh.length > 0 ? SHOWS_PER_NEW_WORD : inWork.length > 0 ? 2 : 0;
-  const ownShows = fresh.length * SHOWS_PER_NEW_WORD + inWork.length * 2;
-  const revisionCount = Math.min(
-    learnedItems.length,
-    inWork.length + fresh.length === 0
-      ? 8
-      : Math.max(NUMBER_REVISION, 2 * heaviest - 1 - ownShows),
-  );
-  const revision = shuffle(learnedItems, rng).slice(0, revisionCount);
-
-  // числа в работе показываем дважды: одного показа за занятие мало,
-  // чтобы серия верных ответов росла
-  const reviews = shuffle([...inWork, ...inWork, ...revision], rng);
-  let uid = 0;
-  const wrap = (item: NumberItem) => ({ id: ++uid, item });
-  const queue = buildGraduatedQueue(reviews.map(wrap), fresh.map(wrap), undefined, limit);
-  const shows = queue.map((show, i): NumberShow => {
-    const item = show.word.item;
-    // второй показ того же числа в занятии — другим способом
-    const mode: NumberMode =
-      show.mode ?? NUMBER_REVIEW_MODES[(answered(progress, item) + item.id + i) % NUMBER_REVIEW_MODES.length];
-    return { uid: i + 1, item, mode, value: pickValue(item, rng) };
-  });
-  return spreadOut(shows);
+  return planSkillSession({
+    items: NUMBER_ITEMS,
+    stages: NUMBER_STAGES,
+    progress,
+    rng,
+    limit,
+    reviewModes: NUMBER_REVIEW_MODES,
+    pickValue,
+  }) as NumberShow[];
 }
 
-/**
- * Одно и то же число два раза подряд — не повторение, а копирование:
- * второй показ переносится на ближайшее место, где соседи другие (но не
- * раньше первого показа этого числа — знакомство идёт первым).
- */
-export function spreadOut(shows: NumberShow[]): NumberShow[] {
-  const out = [...shows];
-  for (let i = 1; i < out.length; i++) {
-    if (out[i].item.key !== out[i - 1].item.key) continue;
-    const [moving] = out.splice(i, 1);
-    const key = moving.item.key;
-    const first = out.findIndex((s) => s.item.key === key);
-    const fits = (p: number) =>
-      p > first && out[p - 1]?.item.key !== key && out[p]?.item.key !== key;
-    const candidates: number[] = [];
-    for (let p = i + 1; p <= out.length; p++) candidates.push(p);
-    for (let p = i - 1; p >= 1; p--) candidates.push(p);
-    const at = candidates.find(fits);
-    if (at !== undefined) {
-      out.splice(at, 0, moving);
-      continue;
-    }
-    // ставить некуда (пара в самом конце) — втягиваем между ними другое
-    // число из начала занятия, не ломая порядок его собственных показов
-    let pulled = false;
-    for (let k = i - 2; k >= 0 && !pulled; k--) {
-      const cand = out[k];
-      if (cand.item.key === key) continue;
-      if (out.slice(k + 1, i).some((x) => x.item.key === cand.item.key)) continue;
-      if (k > 0 && out[k - 1].item.key === out[k + 1]?.item.key) continue;
-      out.splice(k, 1);
-      out.splice(i - 1, 0, cand, moving);
-      pulled = true;
-    }
-    if (!pulled) out.splice(i, 0, moving);
-  }
-  return out;
-}
+const NUMBER_RETRY: RetryModes = {
+  retryMode: (mode) => (mode === "choice" ? "typed" : mode === "intro" ? "choice" : mode),
+  fillerModes: ["choice", "reading"],
+};
 
-/** Через сколько заданий возвращается число после ошибки. */
-export const RETRY_GAP = 3;
-
-/**
- * Ошибка — число вернётся чуть позже и будет засчитано уже там. Если его
- * повтор и так впереди, второй не добавляем (иначе в конце занятия они
- * копятся и идут подряд); вплотную к тому же числу не ставим. Если
- * впереди почти ничего не осталось, перед повтором встают другие числа
- * этого занятия: сразу после показа правильного ответа — это списывание.
- */
+/** Ошибка — число вернётся чуть позже (см. withRetry движка). */
 export function withRetry(queue: NumberShow[], index: number, show: NumberShow): NumberShow[] {
-  const ahead = queue.slice(index + 1);
-  if (ahead.some((s) => s.item.key === show.item.key)) return queue;
-  let uid = Math.max(...queue.map((s) => s.uid));
-  const retry: NumberShow = {
-    ...show,
-    uid: ++uid,
-    mode: show.mode === "choice" ? "typed" : show.mode === "intro" ? "choice" : show.mode,
-  };
-  if (ahead.length < RETRY_GAP) {
-    const others: NumberShow[] = [];
-    for (let i = index - 1; i >= 0 && others.length < RETRY_GAP - ahead.length; i--) {
-      const s = queue[i];
-      if (s.item.key === show.item.key || others.some((o) => o.item.key === s.item.key)) continue;
-      if (ahead.some((a) => a.item.key === s.item.key)) continue;
-      others.push({ ...s, uid: ++uid, mode: others.length % 2 ? "reading" : "choice" });
-    }
-    return [...queue, ...others, retry];
-  }
-  let at = index + 1 + RETRY_GAP;
-  const sameAt = (i: number) => queue[i]?.item.key === show.item.key;
-  while (at < queue.length && (sameAt(at - 1) || sameAt(at))) at++;
-  return [...queue.slice(0, at), retry, ...queue.slice(at)];
+  return engineWithRetry(queue, index, show, NUMBER_RETRY);
 }
 
 /** Ответ цифрами: пробелы и точки-разделители не важны. */
