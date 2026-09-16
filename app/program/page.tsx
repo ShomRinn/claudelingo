@@ -16,6 +16,7 @@ import { useT } from "@/lib/i18n";
 type ProgramData = {
   id: number;
   title: string;
+  lang?: string | null;
   chapters: ChapterView[];
   books: BookView[];
 };
@@ -259,6 +260,20 @@ export default function Home() {
               </span>
               <span className="text-sm text-foreground/70 sm:hidden">→</span>
             </Link>
+
+            {/* тренажёр чисел пока только для литовского */}
+            {(program.lang ?? "lt") === "lt" && (
+              <Link
+                href="/grammar"
+                className="flex items-center justify-between gap-3 rounded-2xl bg-surface px-5 py-4 font-medium shadow-sm transition-transform hover:scale-[1.01]"
+              >
+                <span className="whitespace-nowrap">{t("program.grammar")}</span>
+                <span className="hidden text-sm text-foreground/70 sm:inline">
+                  {t("program.grammarHint")}
+                </span>
+                <span className="text-sm text-foreground/70 sm:hidden">→</span>
+              </Link>
+            )}
 
             {program.chapters.some((c) => c.status === "done") && (
               <div className="rounded-2xl bg-surface shadow-sm">

@@ -65,6 +65,11 @@ const DICT = {
     ru: "колоды по темам, импорт из PDF →",
     en: "decks by topic, PDF import →",
   },
+  "program.grammar": { ru: "🔢 Числа и грамматика", en: "🔢 Numbers & grammar" },
+  "program.grammarHint": {
+    ru: "числа, вопросы, окончания →",
+    en: "numbers, questions, endings →",
+  },
   "program.trainings": { ru: "Тренировки", en: "Trainings" },
   "program.modes": { ru: "13 режимов", en: "13 modes" },
   "program.mistakes": { ru: "Ошибки", en: "Mistakes" },

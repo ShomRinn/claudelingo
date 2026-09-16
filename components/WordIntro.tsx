@@ -90,8 +90,6 @@ export default function WordIntro({
           </div>
         }
         placeholder="повтори слово…"
-        audioUrl={audioUrl}
-        autoPlay={false}
         check={(input) => checkLtAnswer(input, lemma)}
         correctDisplay={target}
         onNext={(verdict) => onNext(verdict === "correct")}
