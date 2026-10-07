@@ -15,6 +15,8 @@ type Props = {
   onNext: (wasCorrect: boolean) => void;
   /** показывается после проверки при неверном ответе («Почему так?» и т.п.) */
   explain?: React.ReactNode;
+  /** блок над вариантами: картинка, часы, пример */
+  prompt?: React.ReactNode;
   /** озвучка слова из вопроса: кнопка есть всегда, автоплей — по настройке */
   audioUrl?: string | null;
   autoPlay?: boolean;
@@ -24,6 +26,7 @@ export default function ChoiceExercise({
   exercise,
   onNext,
   explain,
+  prompt,
   audioUrl,
   autoPlay = false,
 }: Props) {
@@ -85,6 +88,7 @@ export default function ChoiceExercise({
           </button>
         )}
       </div>
+      {prompt && <div className="mt-4 flex justify-center">{prompt}</div>}
       <div className="mt-4 space-y-2">
         {exercise.options.map((option, index) => (
           <button

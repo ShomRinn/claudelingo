@@ -7,6 +7,7 @@ import { stageSummaries } from "@/lib/skills/numbers";
 import { buildQuestionItems, questionStages } from "@/lib/skills/questions";
 import { loadQuestionNouns } from "@/lib/skills/questionNouns";
 import { buildVerbItems, verbStages } from "@/lib/skills/verbs";
+import { buildTimeItems, timeStages } from "@/lib/skills/time";
 import { progressFromRows, type SkillRow } from "@/lib/skills/progress";
 import type { StageSummary } from "@/lib/skills/engine";
 
@@ -18,6 +19,7 @@ type State =
       numbers: StageSummary[];
       questions: StageSummary[];
       verbs: StageSummary[];
+      time: StageSummary[];
     };
 
 async function rows(prefix: string): Promise<SkillRow[]> {
@@ -33,10 +35,11 @@ export default function GrammarPage() {
   useEffect(() => {
     void (async () => {
       try {
-        const [num, q, verbs, nouns] = await Promise.all([
+        const [num, q, verbs, time, nouns] = await Promise.all([
           rows("num"),
           rows("q"),
           rows("v"),
+          rows("t"),
           loadQuestionNouns(),
         ]);
         setState({
@@ -44,6 +47,7 @@ export default function GrammarPage() {
           numbers: stageSummaries(progressFromRows(num)),
           questions: questionStages(buildQuestionItems(nouns), progressFromRows(q)),
           verbs: verbStages(buildVerbItems(), progressFromRows(verbs)),
+          time: timeStages(buildTimeItems(), progressFromRows(time)),
         });
       } catch {
         setState({ phase: "error", message: "Не удалось загрузить прогресс." });
@@ -71,6 +75,7 @@ export default function GrammarPage() {
             <TopicCard title="Числа" href="/grammar/numbers" stages={state.numbers} />
             <TopicCard title="Вопросы" href="/grammar/questions" stages={state.questions} />
             <TopicCard title="Глаголы" href="/grammar/verbs" stages={state.verbs} />
+            <TopicCard title="Дни и время" href="/grammar/time" stages={state.time} />
           </div>
         )}
       </div>

@@ -184,6 +184,9 @@ export default function SkillTrainer<S extends SkillShow, C>(props: Props<S, C>)
   function restart() {
     if (!ready) return;
     setScore({ total: 0, correct: 0 });
+    // номера показов в новом занятии начинаются заново — старое решение
+    // «показывать без звука» к ним не относится
+    setGaveUpOn(null);
     setState({ ...ready, queue: plan(ready.progress, ready.ctx), index: 0 });
   }
 
