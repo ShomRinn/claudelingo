@@ -1,20 +1,13 @@
 import { loadSettings } from "./clientSettings";
 
 /**
- * Звук верного ответа: житель из Minecraft, случайный вариант из
- * «accept» (yes) и «idle». Играем через HTMLAudioElement, а не WebAudio:
+ * Звук верного ответа: короткий синтезированный сигнал (public/sounds).
+ * Играем через HTMLAudioElement, а не WebAudio:
  * iOS глушит WebAudio при включённом беззвучном переключателе, а
  * media-воспроизведение (как у озвучки слов) работает всегда.
  */
 
-const VILLAGER_SOUNDS = [
-  "villager-yes1.mp3",
-  "villager-yes2.mp3",
-  "villager-yes3.mp3",
-  "villager-idle1.mp3",
-  "villager-idle2.mp3",
-  "villager-idle3.mp3",
-];
+const SUCCESS_SOUNDS = ["success.mp3"];
 
 const players = new Map<string, HTMLAudioElement>();
 
@@ -33,17 +26,17 @@ function playerFor(file: string): HTMLAudioElement {
 export function preloadSuccessSound() {
   try {
     if (typeof Audio === "undefined" || !loadSettings().successSound) return;
-    for (const file of VILLAGER_SOUNDS) playerFor(file).load();
+    for (const file of SUCCESS_SOUNDS) playerFor(file).load();
   } catch {
     // аудио недоступно — просто без звука
   }
 }
 
-/** Случайный житель — и для предпрослушки в настройках. */
+/** Сигнал верного ответа — и для предпрослушки в настройках. */
 export function playSample() {
   try {
     if (typeof Audio === "undefined") return;
-    const file = VILLAGER_SOUNDS[Math.floor(Math.random() * VILLAGER_SOUNDS.length)];
+    const file = SUCCESS_SOUNDS[Math.floor(Math.random() * SUCCESS_SOUNDS.length)];
     const audio = playerFor(file);
     // повторный зачёт перезапускает с начала, а не наслаивает
     audio.pause();

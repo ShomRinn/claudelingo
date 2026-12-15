@@ -43,7 +43,7 @@ export default function SessionSettings({
           checked={settings.successSound}
           onChange={(e) => {
             onChange({ successSound: e.target.checked });
-            if (e.target.checked) playSample(); // предпрослушка жителя
+            if (e.target.checked) playSample(); // предпрослушка сигнала
           }}
           className="h-4 w-4 accent-[var(--color-accent)]"
         />

@@ -201,9 +201,9 @@ export default function SettingsPage() {
                   "Звук при верном ответе",
                   toggle(settings.successSound, (v) => {
                     patch({ successSound: v });
-                    if (v) playSample(); // предпрослушка жителя
+                    if (v) playSample(); // предпрослушка сигнала
                   }),
-                  "случайный житель из Minecraft (accept/idle)",
+                  "короткий сигнал после верного ответа",
                 )}
                 {row(
                   "Голос озвучки фраз",

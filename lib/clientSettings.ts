@@ -21,7 +21,7 @@ export type ClientSettings = {
   ttsVoice: "george" | "sarah";
   /** тема оформления (шаг 61) */
   theme: "system" | "light" | "dark";
-  /** звук жителя из Minecraft после верного ответа */
+  /** звуковой сигнал после верного ответа */
   successSound: boolean;
   /** язык интерфейса (переведены главные экраны) */
   uiLang: "ru" | "en";
